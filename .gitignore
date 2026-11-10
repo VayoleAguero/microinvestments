@@ -1,0 +1,48 @@
+# --- Секреты и локальное окружение ---
+.env
+.env.*
+!.env.example
+
+# --- Go ---
+services/api-go/bin/
+*.test
+*.out
+coverage.*
+
+# --- Rust ---
+services/calculation-rust/target/
+**/*.rs.bk
+
+# --- Flutter / Android ---
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/android/local.properties
+mobile/android/key.properties
+mobile/android/.gradle/
+mobile/android/app/release/
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# --- IDE / OS ---
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Артефакты и логи ---
+evidence/
+*.log
+tmp/
+docs/performance/raw/*.tmp
+
+# --- Дампы БД ---
+*.dump
+*.sql.gz

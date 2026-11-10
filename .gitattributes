@@ -1,0 +1,24 @@
+# Все текстовые файлы хранятся и выгружаются с LF: shell-скрипты и конфиги
+# монтируются в Linux-контейнеры, CRLF ломает их выполнение.
+* text=auto eol=lf
+
+# Windows-специфичные скрипты
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Бинарные файлы
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.keystore binary
+*.jks binary
+*.pdf binary
+*.docx binary
+*.zip binary
+*.tar.gz binary
