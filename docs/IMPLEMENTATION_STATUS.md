@@ -6,7 +6,7 @@
 
 | Этап | Название | Статус | Дата | Тег | Блокеры |
 |---|---|---|---|---|---|
-| P0 | Аудит и каркас репозитория | PARTIAL | 2026-11-11 | — | B-01 (перезагрузка для WSL2/Docker), B-02 (путь с кириллицей/OneDrive) |
+| P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | блокеры окружения B-01, B-02 зафиксированы (влияют на следующие этапы) |
 | P1 | Контракты и миграции | NOT STARTED | | | требует Docker (B-01) для проверки миграций |
 | P2 | Rust Calculation Service | NOT STARTED | | | |
 | P3 | Go skeleton + auth | NOT STARTED | | | |
@@ -44,8 +44,13 @@
 | Docker Desktop | Compose v2 | клиент Docker 29.9.3, Compose v5.7.0; **демон не запущен** | BLOCKED (B-01) | `winget install Docker.DockerDesktop` |
 | WSL2 | для Docker Desktop | компоненты включены, **требуется перезагрузка** | BLOCKED (B-01) | `wsl --install --no-distribution` |
 | Flutter / Dart | stable | Flutter 3.47.9 (stable, rev c197ca5199), Dart 3.13.7 | OK | `git clone -b stable --depth 1` в `C:\dev\flutter`, `C:\dev\flutter\bin` в PATH пользователя |
-| Android Studio / SDK | API 34+ | см. B-03 | PENDING | `winget install Google.AndroidStudio` |
-| Java (JDK 17) | для Gradle | поставляется с Android Studio (JBR) | PENDING | — |
+| Android Studio | любая актуальная | AI-262.10968.63 (build 2622.16730706) | OK | `winget install Google.AndroidStudio` |
+| Android SDK | API 34+ | cmdline-tools 23.0, platform-tools 37.0.1, emulator 37.2.13, platforms/android-37.0, build-tools 37.0.0, system-image android-35 google_apis x86_64; `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk` | OK | cmdline-tools из `dl.google.com` (SHA-1 сверен) + `sdkmanager --install` |
+| Эмулятор | AVD | `microinvest_api35` (pixel_6, API 35, x86_64) | OK | `avdmanager create avd` |
+| Java | для Gradle | OpenJDK 25.0.4 (JBR Android Studio), `JAVA_HOME` = `…\Android Studio\jbr` | OK | вместе с Android Studio |
+| `flutter doctor` | без ошибок для Android | Flutter ✓, Android toolchain ✓ (SDK 37.0.0), Visual Studio ✓; Chrome ✗ (web не требуется) | OK | — |
+| PostgreSQL (локальный, без Docker) | для проверки миграций до B-01 | 16.15 portable (EDB binaries) в `C:\dev\pgsql`, кластер `C:\dev\pgdata-test` на `127.0.0.1:5433`, trust только для localhost | OK | zip `postgresql-16.15-1-windows-x64-binaries.zip` |
+| Node.js | для `npx @redocly/cli` | устанавливается | PENDING | `winget install OpenJS.NodeJS.LTS` |
 | GNU Make | любая | 4.4.1 | OK | `winget install ezwinports.make` |
 | jq | любая | 1.8.2 | OK | `winget install jqlang.jq` |
 | bash | для `scripts/*.sh` | GNU bash 5.3.15 (Git Bash, `C:\Program Files\Git\bin\bash.exe`) | OK | вместе с Git |
@@ -66,13 +71,27 @@
 |---|---|---|---|---|
 | B-01 | Docker Desktop установлен, но WSL2 активируется только после перезагрузки Windows; демон Docker недоступен | P1 (проверка миграций), P2–P9 (Compose) | Перезагрузить ПК → запустить Docker Desktop → `docker info` и `docker run --rm hello-world` | OPEN |
 | B-02 | Рабочий каталог в OneDrive и с кириллицей/пробелом в пути (`Рабочий стол`) | P7 (Flutter/Gradle на Windows не работают с не-ASCII путями), производительность сборок (синхронизация `target/`, `build/`) | Перенести репозиторий целиком (вместе с `.git`) в `C:\dev\microinvest-edu` до начала P7 — решение за владельцем | OPEN |
-| B-03 | Android SDK/эмулятор: после установки Android Studio нужен первый запуск мастера SDK (компоненты SDK, эмулятор, лицензии) | P7 | Запустить Android Studio → Setup Wizard → Standard; затем `flutter doctor --android-licenses`, `flutter doctor -v` | OPEN |
-| B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Ограничить память WSL2 (`.wslconfig`: `memory=4GB`), эмулятор с 2 ГБ RAM; нагрузочные тесты проводить без запущенного эмулятора; указать в отчёте | RISK |
+| B-03 | Android SDK/эмулятор не установлены | P7 | Установлены без GUI через `sdkmanager`, лицензии приняты, AVD создан | CLOSED |
+| B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
 | R-01 | Репозиторий только локальный, удалённого нет → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
 
 ## Отчёты этапов
 
-_(появятся по мере выполнения)_
+### Этап P0 — Аудит исходного состояния и каркас репозитория
+**Статус:** PASS
+**Реализовано:** `.gitattributes`, `.gitignore`, `.editorconfig`, `.env.example`, `README.md`, `AGENTS.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/adr/001-service-boundary.md`. Установлены инструменты (см. «Окружение»).
+**Архитектурные изменения:** ADR-001 (граница Go/Rust — два процесса по HTTP/JSON).
+**Команды проверки:**
+- `go version` → exit 0, go1.27.3
+- `cargo new` + `cargo run` (scratchpad) → exit 0, «Hello, world!» (линковка MSVC работает)
+- `go run main.go` (scratchpad) → exit 0, «go ok»
+- `flutter doctor` → Android toolchain ✓, Flutter ✓, Visual Studio ✓; Chrome ✗ (не требуется)
+- `docker --version` → 29.9.3; `docker info` → демон недоступен (B-01, нужна перезагрузка)
+- `git add --renormalize .` после `.gitattributes` → изменений нет; `git check-ignore .env` → игнорируется
+**Демонстрация:** `git log --oneline` — коммиты P0.1–P0.3; `type docs\adr\001-service-boundary.md`.
+**Коммиты:** `501b291` P0.1 служебные файлы; `352afb4` P0.2 README/AGENTS/аудит; `1c3b4e2` P0.3 ADR-001; отчёт этапа; тег `p0-done`.
+**Остаточные дефекты/риски:** B-01 (Docker после перезагрузки) — блокирует Compose-проверки P1+; B-02 (путь с кириллицей/OneDrive) — блокирует P7, решение за владельцем; R-01 (нет удалённого репозитория для CI).
+**Следующий этап:** P1
 
 ## Журнал применения ИИ
 
