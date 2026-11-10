@@ -1,0 +1,975 @@
+openapi: 3.1.0
+info:
+  title: MicroInvest Edu — публичный API
+  version: 1.0.0
+  description: |
+    Публичный REST API учебного симулятора микроинвестирования.
+    **Все суммы и операции виртуальные.** Расчёты не гарантируют будущую доходность.
+
+    Общие правила (мастер-план §4, §6.1):
+    - JSON UTF-8, имена полей `snake_case`; время — UTC ISO 8601; идентификаторы — UUID-строки.
+    - Денежные суммы — **только строки** (`Money` во входных данных, `MoneyOut` — ровно 2 знака — в ответах). JSON number для денег отклоняется.
+    - Write-запросы: тело не более 64 KiB (иначе `413 PAYLOAD_TOO_LARGE`), неизвестные поля запрещены (`422`).
+    - Синтаксически некорректный JSON → `400 VALIDATION_ERROR`; ошибки типов, диапазонов, обязательных полей и заголовков → `422 VALIDATION_ERROR`.
+    - Невалидный UUID в пути → `422 VALIDATION_ERROR` (`details.field` — имя параметра).
+    - Чужой или несуществующий ресурс → всегда `404 NOT_FOUND` (политика скрытия существования ресурса).
+    - Пользователь определяется только по `sub` access-токена; `user_id` из тела не принимается.
+    - Коллекции: `limit` 1..100 (по умолчанию 20), `offset` ≥ 0; ответ `{items, limit, offset, has_more}`; детерминированный порядок.
+    - `X-Request-ID`: принимается валидный UUID, иначе генерируется; всегда возвращается в заголовке ответа и в `error.request_id`.
+    - Идемпотентные write-операции (`Idempotency-Key`): новая операция → `201`, повтор с тем же ключом и тем же нормализованным телом → `200` с прежними `id`/`created_at`; тот же ключ с другим телом → `409 IDEMPOTENCY_CONFLICT`.
+    - Logout выполняется на клиенте (удаление токена); выданный токен формально действует до `exp` (15 минут). Серверной ревокации и refresh-токена в MVP нет.
+servers:
+  - url: http://localhost:8080
+    description: локальный стенд (dev)
+tags:
+  - name: health
+    description: Проверки живости и готовности
+  - name: auth
+    description: Регистрация, вход и профиль
+  - name: goals
+    description: Цели накопления
+  - name: portfolios
+    description: Учебный портфель и виртуальные взносы
+  - name: projections
+    description: Учебные расчётные сценарии
+  - name: learning
+    description: Учебные модули, тесты и прогресс
+  - name: achievements
+    description: Достижения за обучение
+
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      summary: Процесс жив
+      operationId: healthz
+      security: []
+      responses:
+        '200':
+          description: Процесс жив
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok }
+
+  /readyz:
+    get:
+      tags: [health]
+      summary: Готовность обслуживать запросы
+      description: |
+        Статус определяется только доступностью PostgreSQL. Состояние расчётного сервиса
+        показывается информационно в `components.calculation` и не влияет на код ответа.
+      operationId: readyz
+      security: []
+      responses:
+        '200':
+          description: Готов
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+              example: { status: ready, components: { postgres: up, calculation: up } }
+        '503':
+          description: PostgreSQL недоступен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+              example: { status: not_ready, components: { postgres: down, calculation: up } }
+
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Регистрация
+      description: В одной транзакции создаёт пользователя и пустой учебный портфель.
+      operationId: register
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+            example: { email: student@example.org, password: ChangeMe_12345 }
+      responses:
+        '201':
+          description: Пользователь создан
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: CONFLICT, message: Пользователь с таким email уже существует, request_id: 00000000-0000-4000-8000-000000000001 } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Вход
+      description: Для неверного email и неверного пароля возвращается одинаковая ошибка `401`.
+      operationId: login
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Успешный вход
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me:
+    get:
+      tags: [auth]
+      summary: Профиль текущего пользователя
+      operationId: getMe
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Профиль без секретов
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/goals:
+    post:
+      tags: [goals]
+      summary: Создать цель накопления
+      operationId: createGoal
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoalCreate' }
+            example: { title: Резерв на обучение, target_amount: '120000.00', contribution_amount: '3000.00', period_months: 36 }
+      responses:
+        '201':
+          description: Цель создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    get:
+      tags: [goals]
+      summary: Список целей текущего пользователя
+      description: Порядок — `created_at DESC, id DESC`.
+      operationId: listGoals
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница целей
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoalList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/goals/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [goals]
+      summary: Своя цель
+      operationId: getGoal
+      responses:
+        '200':
+          description: Цель
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [goals]
+      summary: Частично изменить свою цель
+      description: Переданные поля заменяются, остальные не меняются; `null` и пустой объект запрещены. Сервер обновляет `updated_at`.
+      operationId: patchGoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoalPatch' }
+            example: { title: Резерв на магистратуру }
+      responses:
+        '200':
+          description: Изменённая цель
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/portfolios:
+    get:
+      tags: [portfolios]
+      summary: Свои портфели
+      description: Порядок — `created_at ASC, id ASC`. В MVP у пользователя один портфель, созданный при регистрации.
+      operationId: listPortfolios
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница портфелей
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortfolioList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/portfolios/{id}:
+    get:
+      tags: [portfolios]
+      summary: Свой портфель с агрегатом виртуальных взносов
+      operationId: getPortfolio
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Портфель
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Portfolio' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/portfolios/{id}/transactions:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [portfolios]
+      summary: История виртуальных операций своего портфеля
+      description: Порядок — `created_at DESC, id DESC`.
+      operationId: listTransactions
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница операций
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [portfolios]
+      summary: Добавить виртуальный взнос (идемпотентно)
+      description: |
+        Требуется заголовок `Idempotency-Key` (UUID). Нормализованный payload — `(user_id, portfolio_id, operation_type, сумма с 2 знаками)`;
+        `"15"`, `"15.0"`, `"15.00"` эквивалентны. Новая операция → `201`; повтор с тем же ключом и тем же payload → `200`
+        с прежними `id`/`created_at`; тот же ключ с другим payload → `409 IDEMPOTENCY_CONFLICT`.
+        `current_total_contributed` — текущий снимок суммы взносов на момент ответа (может отличаться между повторами,
+        если между ними были другие взносы). Вызов не обращается к расчётному сервису.
+      operationId: createContribution
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContributionRequest' }
+            example: { amount: '1500.00', operation_type: CONTRIBUTION }
+      responses:
+        '201':
+          description: Взнос зарегистрирован
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContributionResponse' }
+        '200':
+          description: Идемпотентный повтор — возвращена ранее созданная операция
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContributionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/projections:
+    post:
+      tags: [projections]
+      summary: Учебный расчётный сценарий накоплений
+      description: |
+        Go проверяет вход и вызывает внутренний расчётный сервис (таймаут 2 s, без повторов).
+        Если передан `goal_id`, проверяется только принадлежность цели пользователю (чужая → `404`);
+        значения цели не подставляются — параметры расчёта всегда передаются явно.
+        Модель: взнос в конце каждого месяца, месячная ставка = годовая / 12, округление только на выходе (midpoint away from zero).
+        Результат — учебный сценарий, а не прогноз фактической доходности.
+      operationId: createProjection
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectionRequest' }
+            example: { initial_amount: '1000.00', periodic_contribution: '500.00', months: 12, annual_rate_percent: '6.0000' }
+      responses:
+        '200':
+          description: Расчёт выполнен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422':
+          description: Некорректные параметры (`VALIDATION_ERROR`) или результат вне допустимого формата сумм (`OUT_OF_RANGE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502':
+          description: Расчётный сервис вернул ответ, нарушающий контракт
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: BAD_GATEWAY, message: Некорректный ответ расчётного сервиса, request_id: 00000000-0000-4000-8000-000000000001 } }
+        '503':
+          description: Расчётный сервис недоступен или не ответил за 2 s
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: CALCULATION_UNAVAILABLE, message: 'Расчёт временно недоступен, попробуйте позже', request_id: 00000000-0000-4000-8000-000000000001 } }
+
+  /api/v1/learning/modules:
+    get:
+      tags: [learning]
+      summary: Опубликованные учебные модули со статусом пользователя
+      description: Порядок — `display_order ASC`. Правильные ответы не возвращаются.
+      operationId: listModules
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница модулей
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/learning/modules/{id}:
+    get:
+      tags: [learning]
+      summary: Текст урока и вопросы теста (без ключей ответов)
+      operationId: getModule
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Модуль
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/learning/modules/{id}/attempts:
+    post:
+      tags: [learning]
+      summary: Отправить ответы теста (идемпотентно)
+      description: |
+        Ответы обязательны на все вопросы модуля, без дубликатов; каждый `option_id` должен принадлежать своему `question_id`.
+        Оценку выполняет сервер; `passed = score*100 >= total*PASS_PERCENT` (PASS_PERCENT = 60, т.е. 2 из 3).
+        При успешной сдаче в той же транзакции выдаются достижения за обучение (не чаще одного раза каждое).
+        Повтор с тем же `Idempotency-Key` и теми же ответами → `200` с прежним результатом и тем же `new_achievements`;
+        тот же ключ с другими ответами → `409`.
+      operationId: createAttempt
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttemptRequest' }
+      responses:
+        '201':
+          description: Попытка сохранена
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptResult' }
+        '200':
+          description: Идемпотентный повтор — прежний результат
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/learning/progress:
+    get:
+      tags: [learning]
+      summary: Прогресс обучения
+      description: '`progress_percent = passed_modules * 100 / total_modules` (целочисленное деление; 0 при отсутствии модулей).'
+      operationId: getProgress
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Прогресс
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Progress' }
+              example: { total_modules: 3, passed_modules: 1, progress_percent: 33 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/achievements:
+    get:
+      tags: [achievements]
+      summary: Справочник достижений со статусом текущего пользователя
+      description: Порядок — `code ASC`. Возвращаются только данные текущего пользователя.
+      operationId: listAchievements
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница достижений
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AchievementList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Access JWT HS256, TTL 15 минут; claims: sub (UUID), iat, exp, iss, aud, jti.'
+
+  headers:
+    RequestId:
+      description: Идентификатор запроса (UUID)
+      schema: { type: string, format: uuid }
+
+  parameters:
+    RequestId:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: UUID запроса; невалидное значение заменяется сгенерированным.
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID, создаваемый клиентом один раз на логическую операцию и переиспользуемый при повторах.
+      schema: { type: string, format: uuid }
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  responses:
+    BadRequest:
+      description: Синтаксически некорректный JSON
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: VALIDATION_ERROR, message: Некорректный JSON, request_id: 00000000-0000-4000-8000-000000000001 } }
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: VALIDATION_ERROR, message: Проверьте введённые данные, details: { field: contribution_amount }, request_id: 00000000-0000-4000-8000-000000000001 } }
+    Unauthenticated:
+      description: Нет токена, токен недействителен или истёк; либо неверные учётные данные
+      headers:
+        WWW-Authenticate: { schema: { type: string }, description: Bearer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: UNAUTHENTICATED, message: Требуется вход в систему, request_id: 00000000-0000-4000-8000-000000000001 } }
+    NotFound:
+      description: Ресурс не найден или принадлежит другому пользователю
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: NOT_FOUND, message: Ресурс не найден, request_id: 00000000-0000-4000-8000-000000000001 } }
+    IdempotencyConflict:
+      description: Ключ идемпотентности уже использован с другим содержимым запроса
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: IDEMPOTENCY_CONFLICT, message: Этот ключ уже использован для другой операции, request_id: 00000000-0000-4000-8000-000000000001 } }
+    PayloadTooLarge:
+      description: Тело запроса больше 64 KiB
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Слишком много попыток
+      headers:
+        Retry-After: { schema: { type: integer }, description: Через сколько секунд повторить }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: Внутренняя ошибка (без деталей реализации)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+    Timestamp:
+      type: string
+      format: date-time
+      description: UTC, ISO 8601, например 2026-11-08T12:30:00Z
+    Money:
+      type: string
+      description: Денежная сумма в RUB десятичной строкой, до 2 знаков после точки.
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'
+      examples: ['1500.00', '15', '15.5']
+    MoneyOut:
+      type: string
+      description: Денежная сумма в ответе — ровно 2 знака после точки.
+      pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+      examples: ['1500.00']
+    Percent:
+      type: string
+      description: Условная годовая ставка в процентах, до 4 знаков после точки, диапазон -50..50.
+      pattern: '^-?(0|[1-9][0-9]?)(\.[0-9]{1,4})?$'
+      examples: ['6.0000', '-12']
+    PercentOut:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]?)\.[0-9]{4}$'
+      examples: ['6.0000']
+
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, IDEMPOTENCY_CONFLICT,
+                     RATE_LIMITED, CALCULATION_UNAVAILABLE, OUT_OF_RANGE, PAYLOAD_TOO_LARGE, BAD_GATEWAY, INTERNAL_ERROR]
+            message:
+              type: string
+              description: Сообщение для пользователя на русском, без деталей реализации.
+            details:
+              type: object
+              description: Уточнения, например `{"field":"amount"}`.
+              properties:
+                field: { type: string }
+            request_id: { $ref: '#/components/schemas/Uuid' }
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+    Readiness:
+      type: object
+      required: [status, components]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        components:
+          type: object
+          required: [postgres]
+          properties:
+            postgres: { type: string, enum: [up, down] }
+            calculation: { type: string, enum: [up, down] }
+
+    Credentials:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Нормализуется (trim + lowercase).
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+          description: 10..128 символов, не только пробелы.
+    User:
+      type: object
+      required: [id, email, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        email: { type: string }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    AuthUser:
+      type: object
+      required: [id, email]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        email: { type: string }
+    AuthResponse:
+      type: object
+      required: [user, access_token, token_type, expires_in]
+      additionalProperties: false
+      properties:
+        user: { $ref: '#/components/schemas/AuthUser' }
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Секунды до истечения токена, example: 900 }
+
+    GoalCreate:
+      type: object
+      required: [title, target_amount, contribution_amount, period_months]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100, description: Обрезаются пробелы по краям; пустое значение запрещено. }
+        target_amount:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 1.00..1000000000.00
+        contribution_amount:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 0.01..1000000.00
+        period_months: { type: integer, minimum: 1, maximum: 600 }
+    GoalPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        target_amount: { $ref: '#/components/schemas/Money' }
+        contribution_amount: { $ref: '#/components/schemas/Money' }
+        period_months: { type: integer, minimum: 1, maximum: 600 }
+    Goal:
+      type: object
+      required: [id, user_id, title, target_amount, contribution_amount, period_months, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        target_amount: { $ref: '#/components/schemas/MoneyOut' }
+        contribution_amount: { $ref: '#/components/schemas/MoneyOut' }
+        period_months: { type: integer }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+    GoalList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+
+    Portfolio:
+      type: object
+      required: [id, title, base_currency, total_contributed, transaction_count, disclaimer, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        base_currency: { type: string, const: RUB }
+        total_contributed: { $ref: '#/components/schemas/MoneyOut' }
+        transaction_count: { type: integer, minimum: 0 }
+        disclaimer: { type: string, example: Все суммы и операции виртуальные }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    PortfolioList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Portfolio' } }
+
+    ContributionRequest:
+      type: object
+      required: [amount, operation_type]
+      additionalProperties: false
+      properties:
+        amount:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 0.01..1000000.00
+        operation_type: { type: string, enum: [CONTRIBUTION] }
+    Transaction:
+      type: object
+      required: [id, portfolio_id, amount, operation_type, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        portfolio_id: { $ref: '#/components/schemas/Uuid' }
+        amount: { $ref: '#/components/schemas/MoneyOut' }
+        operation_type: { type: string, enum: [CONTRIBUTION] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    TransactionList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
+    ContributionResponse:
+      type: object
+      required: [transaction, current_total_contributed]
+      additionalProperties: false
+      properties:
+        transaction: { $ref: '#/components/schemas/Transaction' }
+        current_total_contributed:
+          allOf: [{ $ref: '#/components/schemas/MoneyOut' }]
+          description: Текущая сумма виртуальных взносов портфеля на момент ответа.
+
+    ProjectionRequest:
+      type: object
+      required: [initial_amount, periodic_contribution, months, annual_rate_percent]
+      additionalProperties: false
+      properties:
+        initial_amount:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 0.00..1000000000.00
+        periodic_contribution:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 0.00..1000000.00, зачисляется в конце каждого месяца
+        months: { type: integer, minimum: 1, maximum: 600 }
+        annual_rate_percent: { $ref: '#/components/schemas/Percent' }
+        goal_id:
+          allOf: [{ $ref: '#/components/schemas/Uuid' }]
+          description: Необязательная привязка к своей цели (проверяется принадлежность).
+    ProjectionPoint:
+      type: object
+      required: [month, total_contributed, estimated_value]
+      additionalProperties: false
+      properties:
+        month: { type: integer, minimum: 0, maximum: 600 }
+        total_contributed: { $ref: '#/components/schemas/MoneyOut' }
+        estimated_value: { $ref: '#/components/schemas/MoneyOut' }
+    ProjectionResponse:
+      type: object
+      required: [initial_amount, periodic_contribution, months, annual_rate_percent, total_contributed, estimated_final_value, points, disclaimer]
+      additionalProperties: false
+      properties:
+        initial_amount: { $ref: '#/components/schemas/MoneyOut' }
+        periodic_contribution: { $ref: '#/components/schemas/MoneyOut' }
+        months: { type: integer }
+        annual_rate_percent: { $ref: '#/components/schemas/PercentOut' }
+        total_contributed: { $ref: '#/components/schemas/MoneyOut' }
+        estimated_final_value: { $ref: '#/components/schemas/MoneyOut' }
+        points:
+          type: array
+          description: Ровно months+1 точек, month = 0..months по возрастанию.
+          minItems: 2
+          maxItems: 601
+          items: { $ref: '#/components/schemas/ProjectionPoint' }
+        disclaimer: { type: string, example: 'Учебный сценарий, а не гарантия доходности' }
+
+    ModuleStatus:
+      type: string
+      enum: [not_started, passed]
+    ModuleSummary:
+      type: object
+      required: [id, slug, title, display_order, status]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        display_order: { type: integer }
+        status: { $ref: '#/components/schemas/ModuleStatus' }
+    ModuleList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/ModuleSummary' } }
+    QuizOption:
+      type: object
+      required: [id, label]
+      additionalProperties: false
+      description: Вариант ответа. Признак правильности никогда не возвращается.
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        label: { type: string }
+    QuizQuestion:
+      type: object
+      required: [id, prompt, display_order, options]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        prompt: { type: string }
+        display_order: { type: integer }
+        options: { type: array, items: { $ref: '#/components/schemas/QuizOption' } }
+    ModuleDetail:
+      type: object
+      required: [id, slug, title, body, display_order, status, questions]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        body: { type: string }
+        display_order: { type: integer }
+        status: { $ref: '#/components/schemas/ModuleStatus' }
+        questions: { type: array, items: { $ref: '#/components/schemas/QuizQuestion' } }
+    AttemptRequest:
+      type: object
+      required: [answers]
+      additionalProperties: false
+      properties:
+        answers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [question_id, option_id]
+            additionalProperties: false
+            properties:
+              question_id: { $ref: '#/components/schemas/Uuid' }
+              option_id: { $ref: '#/components/schemas/Uuid' }
+    AttemptResult:
+      type: object
+      required: [attempt_id, module_id, score, total, passed, created_at, new_achievements]
+      additionalProperties: false
+      properties:
+        attempt_id: { $ref: '#/components/schemas/Uuid' }
+        module_id: { $ref: '#/components/schemas/Uuid' }
+        score: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 1 }
+        passed: { type: boolean }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        new_achievements:
+          type: array
+          description: Достижения, выданные именно этой попыткой.
+          items: { $ref: '#/components/schemas/EarnedAchievement' }
+    Progress:
+      type: object
+      required: [total_modules, passed_modules, progress_percent]
+      additionalProperties: false
+      properties:
+        total_modules: { type: integer, minimum: 0 }
+        passed_modules: { type: integer, minimum: 0 }
+        progress_percent: { type: integer, minimum: 0, maximum: 100 }
+
+    EarnedAchievement:
+      type: object
+      required: [code, title, description, earned_at]
+      additionalProperties: false
+      properties:
+        code: { type: string }
+        title: { type: string }
+        description: { type: string }
+        earned_at: { $ref: '#/components/schemas/Timestamp' }
+    Achievement:
+      type: object
+      required: [code, title, description, unlocked, earned_at]
+      additionalProperties: false
+      properties:
+        code: { type: string, examples: [FIRST_LESSON_PASSED] }
+        title: { type: string }
+        description: { type: string }
+        unlocked: { type: boolean }
+        earned_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    AchievementList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Achievement' } }
+
+    Page:
+      type: object
+      required: [limit, offset, has_more]
+      properties:
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        offset: { type: integer, minimum: 0 }
+        has_more: { type: boolean }
