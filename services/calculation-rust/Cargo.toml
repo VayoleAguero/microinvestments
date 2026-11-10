@@ -1,0 +1,37 @@
+[package]
+name = "calculation-rust"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "MicroInvest Edu — stateless учебный расчётный сервис (детерминированная десятичная арифметика)"
+
+[lib]
+name = "calculation_rust"
+path = "src/lib.rs"
+
+[[bin]]
+name = "calculation-rust"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "io-util"] }
+tower = { version = "0.5", features = ["timeout", "util"] }
+tower-http = { version = "0.6", features = ["timeout"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust_decimal = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+proptest = "1"
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
