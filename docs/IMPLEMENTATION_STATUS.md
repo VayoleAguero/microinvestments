@@ -7,7 +7,7 @@
 | Этап | Название | Статус | Дата | Тег | Блокеры |
 |---|---|---|---|---|---|
 | P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | блокеры окружения B-01, B-02 зафиксированы (влияют на следующие этапы) |
-| P1 | Контракты и миграции | NOT STARTED | | | требует Docker (B-01) для проверки миграций |
+| P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | Compose-прогон `db-migrate` отложен до B-01 (миграции проверены на локальном PostgreSQL 16.15) |
 | P2 | Rust Calculation Service | NOT STARTED | | | |
 | P3 | Go skeleton + auth | NOT STARTED | | | |
 | P4 | Goals, portfolio, transactions | NOT STARTED | | | |
@@ -92,6 +92,16 @@
 **Коммиты:** `501b291` P0.1 служебные файлы; `352afb4` P0.2 README/AGENTS/аудит; `1c3b4e2` P0.3 ADR-001; отчёт этапа; тег `p0-done`.
 **Остаточные дефекты/риски:** B-01 (Docker после перезагрузки) — блокирует Compose-проверки P1+; B-02 (путь с кириллицей/OneDrive) — блокирует P7, решение за владельцем; R-01 (нет удалённого репозитория для CI).
 **Следующий этап:** P1
+
+### Этап P1 — Контракты и миграции
+**Статус:** PASS (Compose-прогон job'а миграций — после B-01)
+**Реализовано:** `contracts/openapi.yaml` (17 операций), `contracts/calculation-openapi.yaml`, `contracts/examples/` (19), `contracts/fixtures/{projection_golden,learning_answer_key}.json`, `db/migrations/000001_init.{up,down}.sql` (13 таблиц), `db/seeds/001_learning.sql`, `db/scripts/{assert_seed,assert_constraints}.sql`, `db/scripts/migrate.sh`, `db/Dockerfile`, `compose.yaml` (postgres + db-migrate), `scripts/local-pg.ps1`, `redocly.yaml`.
+**Архитектурные изменения:** реализационные решения внесены в `docs/ARCHITECTURE.md` §4 (без изменения границ).
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P1: up/down/up → 0; seed ×2 → 0; assert_seed → 0; assert_constraints 22/22 → 0; мутационный тест → 3 (ожидаемо); redocly lint → 0.
+**Демонстрация:** `powershell -File scripts/local-pg.ps1 reset-db` → `assert_seed: OK`, `assert_constraints: OK`.
+**Коммиты:** `afdedd4` P1.1 миграция; `c8adbc4` P1.2 seed и job; `4e7b175` P1.3 OpenAPI; `988451e` P1.4 контракт Rust и fixtures; P1.5 решения в ARCHITECTURE + отчёт; тег `p1-done`.
+**Остаточные дефекты/риски:** `docker compose run db-migrate` не запускался (B-01); соответствие примеров схемам будет проверено контрактным тестом Go (P3); теги образов `migrate/migrate:v4.18.3`, `postgres:16.15-alpine` проверятся при первом `docker compose build`.
+**Следующий этап:** P2
 
 ## Журнал применения ИИ
 
