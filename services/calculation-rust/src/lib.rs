@@ -8,7 +8,10 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod api;
 pub mod error;
 pub mod forecast;
 pub mod model;
 pub mod validation;
+
+pub use api::router;
