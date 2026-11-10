@@ -1,0 +1,20 @@
+# Конфигурация линтера контрактов: npx @redocly/cli@2.71.2 lint
+extends:
+  - recommended
+apis:
+  public@v1:
+    root: contracts/openapi.yaml
+  calculation@v1:
+    root: contracts/calculation-openapi.yaml
+    rules:
+      # Внутренний сервис намеренно без схемы безопасности: доступен только в сети Compose,
+      # не принимает токены и PII (мастер-план §2, ADR-001).
+      security-defined: off
+rules:
+  # Учебный проект: лицензия не указывается.
+  info-license: off
+  info-license-strict: off
+  # Серверы контрактов — локальный стенд (localhost / имя сервиса Compose) по определению.
+  no-server-example.com: off
+  # /healthz не имеет клиентских ошибок; остальные операции 4XX описывают.
+  operation-4xx-response: off

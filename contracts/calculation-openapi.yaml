@@ -1,0 +1,148 @@
+openapi: 3.1.0
+info:
+  title: MicroInvest Edu — внутренний API расчётного сервиса (Rust)
+  version: 1.0.0
+  description: |
+    Stateless-сервис детерминированного учебного прогноза. Доступен только внутри сети Compose
+    по адресу `http://calculation-rust:8081`; порт не публикуется на хосте.
+
+    - Не принимает и не хранит идентификаторы пользователей, email, токены (неизвестные поля → 422).
+    - Тело запроса не более 16 KiB (иначе 413).
+    - Деньги и проценты — только строки; JSON number → 422.
+    - Синтаксически некорректный JSON → 400; прочие ошибки входа → 422 `VALIDATION_ERROR` с `details.field`.
+    - Результат, не помещающийся в формат денежной суммы (до 12 цифр целой части), → 422 `OUT_OF_RANGE`.
+    - `disclaimer` добавляет Go API; Rust его не возвращает.
+
+    Модель (мастер-план §7.2): `V0 = P0`; для m = 1..n: `Vm = max(0, V(m-1) * (1 + r/1200) + C)`; `Sm = P0 + m*C`.
+    Взнос — в конце месяца. Внутри рекурсии значения не округляются; округление до копеек только на выходе
+    методом midpoint away from zero. Ставка в ответе — ровно 4 знака, суммы — ровно 2.
+servers:
+  - url: http://calculation-rust:8081
+paths:
+  /healthz:
+    get:
+      summary: Процесс жив
+      operationId: healthz
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+  /internal/v1/calculate:
+    post:
+      summary: Рассчитать учебный сценарий накоплений
+      operationId: calculate
+      parameters:
+        - name: X-Request-ID
+          in: header
+          required: false
+          description: Идентификатор запроса от Go API (только для корреляции логов).
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalculateRequest' }
+            example: { initial_amount: '1000.00', periodic_contribution: '500.00', months: 12, annual_rate_percent: '6.0000' }
+      responses:
+        '200':
+          description: Расчёт выполнен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalculateResponse' }
+        '400':
+          description: Синтаксически некорректный JSON
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: Тело больше 16 KiB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Ошибка валидации (`VALIDATION_ERROR`) или выход результата за формат (`OUT_OF_RANGE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: VALIDATION_ERROR, message: Проверьте введённые данные, details: { field: months }, request_id: 00000000-0000-4000-8000-000000000001 } }
+        '500':
+          description: Внутренняя ошибка
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  schemas:
+    Money:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'
+    MoneyOut:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+    Percent:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]?)(\.[0-9]{1,4})?$'
+    PercentOut:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]?)\.[0-9]{4}$'
+    CalculateRequest:
+      type: object
+      required: [initial_amount, periodic_contribution, months, annual_rate_percent]
+      additionalProperties: false
+      properties:
+        initial_amount:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 0.00..1000000000.00
+        periodic_contribution:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: 0.00..1000000.00
+        months: { type: integer, minimum: 1, maximum: 600 }
+        annual_rate_percent:
+          allOf: [{ $ref: '#/components/schemas/Percent' }]
+          description: -50.0000..50.0000
+    Point:
+      type: object
+      required: [month, total_contributed, estimated_value]
+      additionalProperties: false
+      properties:
+        month: { type: integer, minimum: 0, maximum: 600 }
+        total_contributed: { $ref: '#/components/schemas/MoneyOut' }
+        estimated_value: { $ref: '#/components/schemas/MoneyOut' }
+    CalculateResponse:
+      type: object
+      required: [initial_amount, periodic_contribution, months, annual_rate_percent, total_contributed, estimated_final_value, points]
+      additionalProperties: false
+      properties:
+        initial_amount: { $ref: '#/components/schemas/MoneyOut' }
+        periodic_contribution: { $ref: '#/components/schemas/MoneyOut' }
+        months: { type: integer }
+        annual_rate_percent: { $ref: '#/components/schemas/PercentOut' }
+        total_contributed: { $ref: '#/components/schemas/MoneyOut' }
+        estimated_final_value: { $ref: '#/components/schemas/MoneyOut' }
+        points:
+          type: array
+          minItems: 2
+          maxItems: 601
+          items: { $ref: '#/components/schemas/Point' }
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          additionalProperties: false
+          properties:
+            code: { type: string, enum: [VALIDATION_ERROR, OUT_OF_RANGE, PAYLOAD_TOO_LARGE, INTERNAL_ERROR] }
+            message: { type: string }
+            details:
+              type: object
+              properties:
+                field: { type: string }
+            request_id: { type: string, format: uuid }
