@@ -1,0 +1,53 @@
+# Детальные инструкции по этапам P0–P10
+
+Мастер-план: [`AGENT_IMPLEMENTATION_PLAN_MICROINVEST_GO_RUST.md`](../../AGENT_IMPLEMENTATION_PLAN_MICROINVEST_GO_RUST.md) — источник требований.
+Эти файлы описывают, **как** выполнить каждый этап: какие файлы создать, какой код/SQL писать, какие тесты и команды запускать, как понять, что этап закрыт.
+
+## Как пользоваться
+
+1. Открыть `docs/IMPLEMENTATION_STATUS.md`, найти первый этап не в статусе PASS.
+2. Открыть его инструкцию ниже, проверить раздел «Зависит от».
+3. Работать в каталогах из строки «Где работать».
+4. Выполнять работу по разделу «Коммиты этапа»: **после каждого пункта — коммит** (`P<n>.<k>: ...`), тест и код — в одном коммите, сборка в каждом коммите рабочая.
+5. Закрыть все пункты «Definition of Done», записать отчёт по формату §19 мастер-плана, сделать коммит `P<n>: отчёт этапа` и тег `p<n>-done`.
+
+Полные правила коммитов — §0.2 мастер-плана. Кратко:
+
+```bash
+git status                          # нет лишнего
+git add <конкретные пути>
+git diff --cached --stat            # нет .env, target/, build/, ключей
+git commit -m "P4.5: идемпотентная запись виртуального взноса" \
+           -m "Проверки: go test ./internal/transactions/... → exit 0"
+# в конце этапа:
+git commit -m "P4: отчёт этапа" && git tag p4-done
+```
+
+Объём этапов (по числу коммитов): P0 ≈ 3, P1 ≈ 5, P2 ≈ 6, P3 ≈ 8, P4 ≈ 7, P5 ≈ 6, P6 ≈ 6, P7 ≈ 14, P8 ≈ 9+, P9 ≈ 9, P10 ≈ 6.
+
+## Этапы
+
+| Этап | Инструкция | Где работать | Ключевой результат |
+|---|---|---|---|
+| P0 | [P0-audit.md](P0-audit.md) | корень, `docs/`, `docs/adr/` | Git, версии инструментов, ADR-001, каркас документации |
+| P1 | [P1-contracts-migrations.md](P1-contracts-migrations.md) | `contracts/`, `db/`, `compose.yaml` | OpenAPI ×2, миграция, seed, golden-fixture |
+| P2 | [P2-rust-calculation.md](P2-rust-calculation.md) | `services/calculation-rust/` | Rust-сервис прогноза + golden tests + образ |
+| P3 | [P3-go-auth.md](P3-go-auth.md) | `services/api-go/` (config, http, auth, repository) | Каркас Go, JWT, Argon2id, register/login/me, health |
+| P4 | [P4-goals-portfolio-transactions.md](P4-goals-portfolio-transactions.md) | `services/api-go/internal/{money,goals,portfolios,transactions}` | Цели, портфель, идемпотентные взносы |
+| P5 | [P5-go-rust-integration.md](P5-go-rust-integration.md) | `services/api-go/internal/{calculation,projections}`, `compose.yaml` | `POST /projections`, 2 s, 503/502 |
+| P6 | [P6-learning-achievements.md](P6-learning-achievements.md) | `services/api-go/internal/{learning,achievements}` | Уроки, оценка, достижения |
+| P7 | [P7-flutter.md](P7-flutter.md) | `mobile/` | Android-клиент, все экраны §9.1 |
+| P8 | [P8-e2e-security.md](P8-e2e-security.md) | `compose.test.yaml`, `scripts/`, `tests/e2e/`, `Makefile` | Автотесты §12, fault injection, TEST_REPORT |
+| P9 | [P9-ci-perf-release.md](P9-ci-perf-release.md) | `.github/workflows/`, `scripts/load_test.sh`, `docs/performance/` | CI, замеры p50/p95, APK, RUNBOOK |
+| P10 | [P10-acceptance-thesis.md](P10-acceptance-thesis.md) | `docs/MVP_ACCEPTANCE.md`, `docs/THESIS_EVIDENCE.md`, `docs/diagram-specs/` | Приёмка, трассировка FR/NFR, материалы ВКР |
+
+## Граф зависимостей
+
+```text
+P0 → P1 ─┬→ P2 ──────────────┐
+         └→ P3 → P4 ─┬→ P5 ←─┘
+                     └→ P6
+             P5 + P6 → P7 → P8 → P9 → P10
+```
+
+P2 и P3 можно вести параллельно после P1.
