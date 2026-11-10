@@ -9,5 +9,6 @@
 )]
 
 pub mod error;
+pub mod forecast;
 pub mod model;
 pub mod validation;
