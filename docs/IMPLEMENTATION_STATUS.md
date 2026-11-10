@@ -1,0 +1,82 @@
+# Статус реализации MicroInvest Edu
+
+> Обновляется в конце каждого этапа (отчёт по формату §19 мастер-плана). Статусы: **PASS** / **PARTIAL** / **FAIL** / **NOT STARTED**.
+
+## Этапы
+
+| Этап | Название | Статус | Дата | Тег | Блокеры |
+|---|---|---|---|---|---|
+| P0 | Аудит и каркас репозитория | PARTIAL | 2026-11-11 | — | B-01 (перезагрузка для WSL2/Docker), B-02 (путь с кириллицей/OneDrive) |
+| P1 | Контракты и миграции | NOT STARTED | | | требует Docker (B-01) для проверки миграций |
+| P2 | Rust Calculation Service | NOT STARTED | | | |
+| P3 | Go skeleton + auth | NOT STARTED | | | |
+| P4 | Goals, portfolio, transactions | NOT STARTED | | | |
+| P5 | Go ↔ Rust | NOT STARTED | | | |
+| P6 | Learning + achievements | NOT STARTED | | | |
+| P7 | Flutter | NOT STARTED | | | B-02, B-03 |
+| P8 | E2E, безопасность | NOT STARTED | | | |
+| P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
+| P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
+
+## Окружение
+
+Аудит выполнен 2026-11-11.
+
+### Машина
+
+| Параметр | Значение |
+|---|---|
+| ОС | Windows 11 Домашняя для одного языка, 10.0.26200, x64 |
+| CPU | Intel Core i7-8750H @ 2.20 GHz, 6 ядер / 12 потоков |
+| RAM | 7.8 ГБ |
+| Свободно на C: | ~72 ГБ (до установки инструментов) |
+| Виртуализация | гипервизор присутствует (`HypervisorPresent=True`) → VT-x включён |
+| Рабочий каталог | `C:\Users\maxim\OneDrive\Рабочий стол\microinvestments` (кириллица, OneDrive — см. B-02) |
+
+### Инструменты
+
+| Инструмент | Требуется | Фактически | Статус | Как установлен |
+|---|---|---|---|---|
+| Git | любая актуальная | 2.56.0.windows.4 | OK | `winget install Git.Git` |
+| Go | ≥ 1.22 | go1.27.3 windows/amd64 | OK | `winget install GoLang.Go` |
+| Rust (rustup) | stable | rustup 1.29.3; rustc/cargo 1.99.1, `stable-x86_64-pc-windows-msvc` | OK | `winget install Rustlang.Rustup` |
+| VS Build Tools (C++ для линковки Rust MSVC) | VC Tools x64 | 17.14.44 | OK | `winget install Microsoft.VisualStudio.2022.BuildTools` (workload VCTools) |
+| Docker Desktop | Compose v2 | клиент Docker 29.9.3, Compose v5.7.0; **демон не запущен** | BLOCKED (B-01) | `winget install Docker.DockerDesktop` |
+| WSL2 | для Docker Desktop | компоненты включены, **требуется перезагрузка** | BLOCKED (B-01) | `wsl --install --no-distribution` |
+| Flutter / Dart | stable | Flutter 3.47.9 (stable, rev c197ca5199), Dart 3.13.7 | OK | `git clone -b stable --depth 1` в `C:\dev\flutter`, `C:\dev\flutter\bin` в PATH пользователя |
+| Android Studio / SDK | API 34+ | см. B-03 | PENDING | `winget install Google.AndroidStudio` |
+| Java (JDK 17) | для Gradle | поставляется с Android Studio (JBR) | PENDING | — |
+| GNU Make | любая | 4.4.1 | OK | `winget install ezwinports.make` |
+| jq | любая | 1.8.2 | OK | `winget install jqlang.jq` |
+| bash | для `scripts/*.sh` | GNU bash 5.3.15 (Git Bash, `C:\Program Files\Git\bin\bash.exe`) | OK | вместе с Git |
+| psql | не обязателен | не установлен | — | использовать `docker compose exec postgres psql` |
+
+Примечание: `bash` из `PATH` (`WindowsApps\bash.exe`) — это WSL-лаунчер, а не Git Bash. Для скриптов использовать явный путь к Git Bash либо WSL после B-01.
+
+Проверка тулчейнов: `cargo new` + `cargo run` → exit 0 («Hello, world!»); `go run main.go` → «go ok».
+
+### Настройки Git репозитория
+
+- Локально: `user.name=maxim`, `user.email=maximk111004@gmail.com`, `core.autocrlf=false`, `core.quotepath=false`.
+- `.gitattributes`: `* text=auto eol=lf` (критично для `.sh` в контейнерах).
+
+## Блокеры и риски
+
+| ID | Описание | Влияет на | Что сделать | Статус |
+|---|---|---|---|---|
+| B-01 | Docker Desktop установлен, но WSL2 активируется только после перезагрузки Windows; демон Docker недоступен | P1 (проверка миграций), P2–P9 (Compose) | Перезагрузить ПК → запустить Docker Desktop → `docker info` и `docker run --rm hello-world` | OPEN |
+| B-02 | Рабочий каталог в OneDrive и с кириллицей/пробелом в пути (`Рабочий стол`) | P7 (Flutter/Gradle на Windows не работают с не-ASCII путями), производительность сборок (синхронизация `target/`, `build/`) | Перенести репозиторий целиком (вместе с `.git`) в `C:\dev\microinvest-edu` до начала P7 — решение за владельцем | OPEN |
+| B-03 | Android SDK/эмулятор: после установки Android Studio нужен первый запуск мастера SDK (компоненты SDK, эмулятор, лицензии) | P7 | Запустить Android Studio → Setup Wizard → Standard; затем `flutter doctor --android-licenses`, `flutter doctor -v` | OPEN |
+| B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Ограничить память WSL2 (`.wslconfig`: `memory=4GB`), эмулятор с 2 ГБ RAM; нагрузочные тесты проводить без запущенного эмулятора; указать в отчёте | RISK |
+| R-01 | Репозиторий только локальный, удалённого нет → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
+
+## Отчёты этапов
+
+_(появятся по мере выполнения)_
+
+## Журнал применения ИИ
+
+| Дата | Инструмент / модель | Этап | Что сделано | Проверка человеком |
+|---|---|---|---|---|
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | подготовка | Детальные инструкции этапов `docs/stages/`, правки мастер-плана (§0.1, §0.2) | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P0 | Аудит окружения, установка инструментов, каркас репозитория, ADR-001 | требуется |
