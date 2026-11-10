@@ -28,5 +28,23 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
     restart: "no"
 
+  calculation-rust:
+    build: ./services/calculation-rust
+    # Только явные переменные: Rust не должен видеть DATABASE_URL, JWT_SECRET и прочие секреты (env_file не используется)
+    environment:
+      CALC_BIND_ADDR: 0.0.0.0:8081
+      RUST_LOG: ${RUST_LOG:-info}
+    expose:
+      - "8081"   # только внутри сети Compose; ports: не публикуется
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/calculation-rust", "--healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   pgdata: {}

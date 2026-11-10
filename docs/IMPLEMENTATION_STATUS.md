@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | блокеры окружения B-01, B-02 зафиксированы (влияют на следующие этапы) |
 | P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | Compose-прогон `db-migrate` отложен до B-01 (миграции проверены на локальном PostgreSQL 16.15) |
-| P2 | Rust Calculation Service | NOT STARTED | | | |
+| P2 | Rust Calculation Service | PARTIAL | 2026-11-11 | — (после Docker-проверки) | код и тесты PASS; сборка образа/healthcheck в контейнере/SIGTERM — после B-01 |
 | P3 | Go skeleton + auth | NOT STARTED | | | |
 | P4 | Goals, portfolio, transactions | NOT STARTED | | | |
 | P5 | Go ↔ Rust | NOT STARTED | | | |
@@ -102,6 +102,21 @@
 **Коммиты:** `afdedd4` P1.1 миграция; `c8adbc4` P1.2 seed и job; `4e7b175` P1.3 OpenAPI; `988451e` P1.4 контракт Rust и fixtures; P1.5 решения в ARCHITECTURE + отчёт; тег `p1-done`.
 **Остаточные дефекты/риски:** `docker compose run db-migrate` не запускался (B-01); соответствие примеров схемам будет проверено контрактным тестом Go (P3); теги образов `migrate/migrate:v4.18.3`, `postgres:16.15-alpine` проверятся при первом `docker compose build`.
 **Следующий этап:** P2
+
+### Этап P2 — Rust Calculation Service
+**Статус:** PARTIAL (весь код и тесты — PASS; Docker-часть НЕ ЗАПУСКАЛАСЬ из-за B-01)
+**Реализовано:** `services/calculation-rust/`: `src/{error,validation,model,forecast,api,lib,main}.rs`, `tests/{golden,properties,http_api}.rs`, `Dockerfile`, `rust-toolchain.toml`; сервис `calculation-rust` в `compose.yaml` (без `ports`, без `env_file`).
+**Архитектурные изменения:** нет.
+**Команды проверки:**
+- `cargo fmt --check` → 0
+- `cargo clippy --all-targets -- -D warnings` → 0
+- `cargo test --all` → 0; 35 тестов: 17 unit, 4 golden (11 valid + out_of_range + 22 invalid + матрица 180 граничных комбинаций), 3 property (по 200 случаев), 11 HTTP
+- `cargo build --release` → 0; живой запуск на 127.0.0.1:18081: `POST /internal/v1/calculate` (golden 3) → 200, `estimated_final_value` "201.00", 2 точки; `initial_amount: 12.5` → 422; `--healthcheck` → 0 при работающем сервере, 1 после остановки; JSON-логи без тела запроса
+- `docker compose build calculation-rust`, healthcheck в контейнере, graceful shutdown по SIGTERM → НЕ ЗАПУСКАЛОСЬ (B-01)
+**Демонстрация:** `cd services/calculation-rust && cargo test --all`.
+**Коммиты:** `dc1efe1` P2.1 каркас; `04f4aeb` P2.2 DTO/валидация; `027a98b` P2.3 прогноз + golden; `b4f0746` P2.4 HTTP API; `61ac6b6` P2.5 Docker/compose; отчёт.
+**Остаточные дефекты/риски:** теги `rust:1.99.1-slim-bookworm` и `gcr.io/distroless/cc-debian12:nonroot` не проверены сборкой; graceful shutdown на Windows не проверяется (`Stop-Process` — жёсткое завершение) — проверка в контейнере после B-01.
+**Следующий этап:** P3
 
 ## Журнал применения ИИ
 

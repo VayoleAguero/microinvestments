@@ -29,4 +29,19 @@
 | `docker compose run --rm db-migrate` | — | НЕ ЗАПУСКАЛОСЬ: демон Docker недоступен (B-01) |
 | Проверка `contracts/examples/*` на соответствие схемам | — | НЕ ЗАПУСКАЛОСЬ: выполняется контрактным тестом Go в P3 |
 
+## P2 — Rust Calculation Service (2026-11-11)
+
+| Команда (в `services/calculation-rust`) | Exit | Результат |
+|---|---|---|
+| `cargo fmt --check` | 0 | — |
+| `cargo clippy --all-targets -- -D warnings` | 0 | 0 предупреждений |
+| `cargo test --all` | 0 | 35 passed: unit 17, golden 4, properties 3 (×200 случаев), http_api 11 |
+| `cargo build --release` | 0 | — |
+| `calculation-rust.exe` + `POST /internal/v1/calculate` golden 3 | 0 | 200, `total_contributed` "200.00", `estimated_final_value` "201.00", 2 точки |
+| то же, тело `{"initial_amount":12.5}` | — | 422 |
+| `calculation-rust.exe --healthcheck` (сервер запущен / остановлен) | 0 / 1 | ожидаемо |
+| `docker compose build calculation-rust` | — | НЕ ЗАПУСКАЛОСЬ (B-01) |
+
+## Детали P1
+
 Проверенные ограничения (`assert_constraints.sql`): канонический email, уникальность email, только Argon2id-хэши, `period_months` 0/601, пустой `title`, `target_amount < 1.00`, `contribution_amount = 0`, валюта ≠ RUB, сумма взноса 0 и > 1 000 000.00, `operation_type` ≠ CONTRIBUTION, взнос в чужой портфель (составной FK), повтор `idempotency_key`, `request_hash` не hex, второй верный вариант, ответ вариантом другого вопроса, `score > total`, дубль достижения, неизвестный код достижения, не-демо инструмент, отрицательные `units`.
