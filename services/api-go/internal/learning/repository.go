@@ -99,3 +99,18 @@ func (r *Repository) GetModule(ctx context.Context, userID, id uuid.UUID) (Modul
 	}
 	return m, nil
 }
+
+// Progress — число опубликованных модулей и пройденных пользователем.
+// progress_percent = passed*100/total (целочисленно, 0 при total=0).
+func (r *Repository) Progress(ctx context.Context, userID uuid.UUID) (Progress, error) {
+	var p Progress
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT count(*), count(*) FILTER (WHERE `+passedExpr+`)
+		 FROM learning_modules m WHERE m.is_published`, userID).Scan(&p.TotalModules, &p.PassedModules); err != nil {
+		return Progress{}, fmt.Errorf("select progress: %w", err)
+	}
+	if p.TotalModules > 0 {
+		p.ProgressPercent = p.PassedModules * 100 / p.TotalModules
+	}
+	return p, nil
+}

@@ -173,3 +173,18 @@ func toAttemptResponse(res AttemptResult) attemptResponse {
 		NewAchievements: earned,
 	}
 }
+
+// Progress — GET /api/v1/learning/progress.
+func (h *Handler) Progress(w http.ResponseWriter, r *http.Request) {
+	uid, err := httpx.AuthUserID(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	p, err := h.repo.Progress(r.Context(), uid)
+	if err != nil {
+		httpx.WriteError(w, r, apperr.Internal(err))
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, p)
+}

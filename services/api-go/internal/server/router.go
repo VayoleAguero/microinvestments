@@ -4,6 +4,7 @@ package server
 import (
 	"net/http"
 
+	"microinvest/api/internal/achievements"
 	"microinvest/api/internal/apperr"
 	"microinvest/api/internal/auth"
 	"microinvest/api/internal/goals"
@@ -28,6 +29,7 @@ type Deps struct {
 	Transactions *transactions.Handler
 	Projections  *projections.Handler
 	Learning     *learning.Handler
+	Achievements *achievements.Handler
 }
 
 // NewHandler возвращает корневой обработчик: RequestID → Recover → Logging → SecurityHeaders → mux.
@@ -73,6 +75,10 @@ func NewHandler(d Deps) http.Handler {
 		private("GET /api/v1/learning/modules", d.Learning.ListModules)
 		private("GET /api/v1/learning/modules/{id}", d.Learning.GetModule)
 		private("POST /api/v1/learning/modules/{id}/attempts", d.Learning.CreateAttempt)
+		private("GET /api/v1/learning/progress", d.Learning.Progress)
+	}
+	if d.Achievements != nil && private != nil {
+		private("GET /api/v1/achievements", d.Achievements.List)
 	}
 
 	// Всё неизвестное — 404 в едином формате ошибок.
