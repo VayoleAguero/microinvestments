@@ -1,0 +1,34 @@
+# Одноразовый тестовый стенд: отдельный проект, БД на tmpfs (исчезает при down).
+#   docker compose -p microinvest-test -f compose.test.yaml up -d --wait postgres
+#   docker compose -p microinvest-test -f compose.test.yaml run --rm db-migrate
+#   TEST_DATABASE_URL=postgres://test:test_only_pw@127.0.0.1:15432/microinvest_test?sslmode=disable \
+#     go test -tags=integration ./...      (в services/api-go)
+# Учётные данные ниже — только для одноразовой локальной БД, не секрет.
+# В P8 сюда добавляются api-go и calculation-rust для e2e.
+name: microinvest-test
+
+services:
+  postgres:
+    image: postgres:16.15-alpine
+    environment:
+      POSTGRES_DB: microinvest_test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test_only_pw
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d microinvest_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  db-migrate:
+    build: ./db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable
+    restart: "no"

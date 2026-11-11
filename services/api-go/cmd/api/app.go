@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"microinvest/api/internal/config"
-	"microinvest/api/internal/health"
-	"microinvest/api/internal/repository"
 	"microinvest/api/internal/server"
 )
 
@@ -20,19 +18,19 @@ func buildApp(ctx context.Context, cfg config.Config) (http.Handler, func(), err
 	if err != nil {
 		return nil, nil, err
 	}
-	cleanup := func() { _ = db.Close() }
-
-	h := server.NewHandler(server.Deps{
-		Health: &health.Handler{DB: db},
-	})
-	return h, cleanup, nil
+	deps, err := server.Build(ctx, cfg, db)
+	if err != nil {
+		_ = db.Close()
+		return nil, nil, err
+	}
+	return server.NewHandler(deps), func() { _ = db.Close() }, nil
 }
 
-// openDBWithRetry ждёт PostgreSQL до 30 с (контейнер БД может стартовать позже процесса).
+// openDBWithRetry ждёт PostgreSQL до ~30 с (контейнер БД может стартовать позже процесса).
 func openDBWithRetry(ctx context.Context, dsn string) (*sql.DB, error) {
 	var lastErr error
 	for attempt := 1; attempt <= 15; attempt++ {
-		db, err := repository.Open(ctx, dsn)
+		db, err := server.OpenDB(ctx, dsn)
 		if err == nil {
 			return db, nil
 		}
@@ -44,6 +42,5 @@ func openDBWithRetry(ctx context.Context, dsn string) (*sql.DB, error) {
 		case <-time.After(2 * time.Second):
 		}
 	}
-	// Текст ошибки драйвера может содержать хост/пользователя, но не пароль (pgx его не выводит).
 	return nil, fmt.Errorf("connect database: %w", lastErr)
 }

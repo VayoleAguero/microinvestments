@@ -1,0 +1,162 @@
+// Package testutil — помощники integration-тестов: одноразовая БД, тестовый сервер, регистрация.
+// Импортируется только из *_test.go.
+package testutil
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"microinvest/api/internal/config"
+	"microinvest/api/internal/repository"
+	"microinvest/api/internal/server"
+)
+
+// EnvTestDatabaseURL — DSN одноразовой БД с применёнными миграциями (compose.test.yaml).
+const EnvTestDatabaseURL = "TEST_DATABASE_URL"
+
+// TestDB открывает одноразовую БД или пропускает тест с явным сообщением.
+func TestDB(t testing.TB) *sql.DB {
+	t.Helper()
+	dsn := os.Getenv(EnvTestDatabaseURL)
+	if dsn == "" {
+		t.Skipf("НЕ ЗАПУСКАЛОСЬ: %s не задан (поднимите compose.test.yaml, см. README)", EnvTestDatabaseURL)
+	}
+	if !strings.Contains(dsn, "_test") {
+		t.Fatalf("%s должен указывать на тестовую БД (*_test)", EnvTestDatabaseURL)
+	}
+	db, err := repository.Open(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("open test db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// Config — конфигурация для тестового сервера (сниженные параметры Argon2id).
+func Config(dsn string) config.Config {
+	return config.Config{
+		AppEnv:         "test",
+		Addr:           "127.0.0.1:0",
+		DatabaseURL:    dsn,
+		JWTSecret:      []byte("integration-test-secret-0123456789abcdef"),
+		JWTIssuer:      "microinvest-edu",
+		JWTAudience:    "microinvest-mobile",
+		JWTTTL:         15 * time.Minute,
+		CalculationURL: "http://127.0.0.1:1",
+		PassPercent:    60,
+		AuthRatePerMin: 1000,
+		Argon2:         config.Argon2Params{MemoryKiB: 1024, Time: 1, Threads: 1},
+		LogLevel:       "error",
+	}
+}
+
+// Server — запущенный тестовый API.
+type Server struct {
+	*httptest.Server
+	DB  *sql.DB
+	Cfg config.Config
+}
+
+// NewTestServer поднимает API на одноразовой БД. mutate может изменить конфиг (например, лимит).
+func NewTestServer(t testing.TB, mutate ...func(*config.Config)) *Server {
+	t.Helper()
+	db := TestDB(t)
+	cfg := Config(os.Getenv(EnvTestDatabaseURL))
+	for _, m := range mutate {
+		m(&cfg)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	deps, err := server.Build(ctx, cfg, db)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(server.NewHandler(deps))
+	t.Cleanup(func() { srv.Close(); cancel() })
+	return &Server{Server: srv, DB: db, Cfg: cfg}
+}
+
+// Response — ответ API с разобранным телом.
+type Response struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+// JSON разбирает тело в map.
+func (r Response) JSON(t testing.TB) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(r.Body, &m); err != nil {
+		t.Fatalf("response is not JSON (%d): %s", r.Status, r.Body)
+	}
+	return m
+}
+
+// Do выполняет запрос. body: nil, string (как есть) или значение для json.Marshal.
+func (s *Server) Do(t testing.TB, method, path, token string, body any) Response {
+	t.Helper()
+	var rd io.Reader
+	switch b := body.(type) {
+	case nil:
+	case string:
+		rd = strings.NewReader(b)
+	case []byte:
+		rd = bytes.NewReader(b)
+	default:
+		buf, err := json.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rd = bytes.NewReader(buf)
+	}
+	req, err := http.NewRequest(method, s.URL+path, rd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := s.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	return Response{Status: resp.StatusCode, Header: resp.Header, Body: data}
+}
+
+// UniqueEmail — email, не пересекающийся с другими тестами.
+func UniqueEmail() string { return "it-" + uuid.NewString()[:13] + "@example.org" }
+
+// TestPassword — пароль, удовлетворяющий политике.
+const TestPassword = "Correct_Horse_42"
+
+// MustRegister регистрирует нового пользователя и возвращает его email и access token.
+func MustRegister(t testing.TB, s *Server) (email, token string) {
+	t.Helper()
+	email = UniqueEmail()
+	resp := s.Do(t, http.MethodPost, "/api/v1/auth/register", "", map[string]string{"email": email, "password": TestPassword})
+	if resp.Status != http.StatusCreated {
+		t.Fatalf("register: %d %s", resp.Status, resp.Body)
+	}
+	tok, _ := resp.JSON(t)["access_token"].(string)
+	if tok == "" {
+		t.Fatalf("register: no token: %s", resp.Body)
+	}
+	return email, tok
+}
