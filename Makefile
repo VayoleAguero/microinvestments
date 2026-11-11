@@ -2,7 +2,7 @@
 # Go-тесты выполняются в контейнере golang (см. R-02: Smart App Control блокирует *.test.exe).
 
 COMPOSE_TEST := docker compose -p microinvest-test -f compose.test.yaml
-GO_IMAGE     := golang:1.27.3
+GO_IMAGE     := golang:1.27.4
 GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_default \
 	-v "$(CURDIR):/repo" -v microinvest-gomod:/go/pkg/mod -v microinvest-gocache:/root/.cache/go-build \
 	-e CGO_ENABLED=1 \

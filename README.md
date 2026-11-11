@@ -119,7 +119,7 @@ TEST_CALCULATION_URL=http://127.0.0.1:18081 \
 docker compose -p microinvest-test -f compose.test.yaml down -v
 ```
 
-Без `TEST_DATABASE_URL` integration-тесты пропускаются с сообщением «НЕ ЗАПУСКАЛОСЬ»; без `TEST_CALCULATION_URL` — только golden end-to-end с живым Rust (отказы Rust проверяются на фейковых серверах всегда). `-race` требует cgo: на Windows без gcc запускайте в контейнере `golang:1.27.3`, смонтировав корень репозитория (golden-fixture лежит в `contracts/`), — команда в `docs/TEST_REPORT.md` (P5). Если Windows Smart App Control блокирует `*.test.exe` («An Application Control policy has blocked this file»), повторите запуск или используйте тот же контейнер.
+Без `TEST_DATABASE_URL` integration-тесты пропускаются с сообщением «НЕ ЗАПУСКАЛОСЬ»; без `TEST_CALCULATION_URL` — только golden end-to-end с живым Rust (отказы Rust проверяются на фейковых серверах всегда). `-race` требует cgo: на Windows без gcc запускайте в контейнере `golang:1.27.4`, смонтировав корень репозитория (golden-fixture лежит в `contracts/`), — команда в `docs/TEST_REPORT.md` (P5). Если Windows Smart App Control блокирует `*.test.exe` («An Application Control policy has blocked this file»), повторите запуск или используйте тот же контейнер.
 
 ## Правила разработки
 
