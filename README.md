@@ -48,7 +48,7 @@
 
 Фактические версии и известные ограничения стенда — в [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md#окружение).
 
-> **Windows:** путь к рабочей копии должен состоять из ASCII-символов и находиться вне OneDrive (например, `C:\dev\microinvest-edu`) — иначе Flutter/Gradle и bind-mount Docker работают нестабильно. Скрипты `.sh` запускаются через Git Bash: `"C:\Program Files\Git\bin\bash.exe" scripts/smoke.sh`.
+> **Windows:** путь к рабочей копии должен состоять из ASCII-символов и находиться вне OneDrive (например, `C:\Users\<имя>\Desktop\microinvestments` или `C:\dev\microinvest-edu`) — иначе Flutter/Gradle и bind-mount Docker работают нестабильно. Скрипты `.sh` запускаются через Git Bash: `"C:\Program Files\Git\bin\bash.exe" scripts/smoke.sh`.
 
 ## Быстрый старт
 
@@ -61,7 +61,7 @@ make ps                     # все сервисы healthy
 make smoke                  # проверка ключевого сценария
 ```
 
-### Что уже работает (после P3)
+### Что уже работает (после P4)
 
 ```bash
 cp .env.example .env                     # заменить JWT_SECRET (openssl rand -base64 48) и пароль БД
@@ -71,6 +71,19 @@ curl -s -H 'Content-Type: application/json' \
   -d '{"email":"student@example.org","password":"ChangeMe_12345"}' \
   localhost:8080/api/v1/auth/register    # 201 + access_token
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/me
+
+# цели и учебный портфель (все суммы — строки, виртуальные)
+curl -s -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"title":"Обучение","target_amount":"120000.00","contribution_amount":"3000.00","period_months":36}' \
+  localhost:8080/api/v1/goals                              # 201
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/portfolios   # items[0].id = <pid>, "0.00"
+
+# виртуальный взнос: повтор с тем же Idempotency-Key → 200 и тот же id; другое тело → 409
+KEY=$(uuidgen)   # PowerShell: [guid]::NewGuid()
+curl -s -H "Authorization: Bearer <token>" -H "Idempotency-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"amount":"1500.00","operation_type":"CONTRIBUTION"}' \
+  localhost:8080/api/v1/portfolios/<pid>/transactions -w '\n%{http_code}\n'    # 201, затем 200
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/portfolios/<pid>/transactions
 ```
 
 Выход из аккаунта выполняется на клиенте (удаление токена); выданный токен действует до `exp` (15 минут) — см. [`docs/SECURITY.md`](docs/SECURITY.md).

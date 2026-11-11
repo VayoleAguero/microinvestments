@@ -46,8 +46,13 @@
 |---|---|---|
 | Граница Go/Rust — два процесса по HTTP | принято | [ADR-001](adr/001-service-boundary.md) |
 | Миграции — golang-migrate + psql для seed в отдельном job `db-migrate` (образ `db/Dockerfile`: postgres 16.15 + migrate v4.18.3) | контракт (P1) | `db/Dockerfile`, `db/scripts/migrate.sh`, `compose.yaml` |
-| 201 — новая операция, 200 — идемпотентный повтор (взносы и попытки тестов) | контракт (P1), реализация — P4/P6 | `contracts/openapi.yaml` (`createContribution`, `createAttempt`) |
-| Баланс в ответе на повтор — текущий снимок (`current_total_contributed`), не исторический | контракт (P1), реализация — P4 | `ContributionResponse` |
+| 201 — новая операция, 200 — идемпотентный повтор (взносы и попытки тестов) | взносы — реализовано (P4), попытки — P6 | `contracts/openapi.yaml` (`createContribution`, `createAttempt`); `internal/transactions/handler.go` |
+| Баланс в ответе на повтор — текущий снимок (`current_total_contributed`), не исторический: `id`/`amount`/`created_at` операции неизменны, сумма считается `SUM` в той же транзакции и может вырасти, если между повторами были другие взносы. Снимок ответа не хранится | реализовано (P4) | `ContributionResponse`; `Repository.Contribute`; тест `TestContributionCreateAndReplay` |
+| Идемпотентность взноса: одна транзакция READ COMMITTED — `SELECT … FOR SHARE` владения портфелем → `INSERT … ON CONFLICT (user_id, idempotency_key) DO NOTHING` → чтение существующей строки и сравнение `request_hash` (иное → 409) → `SUM`. Предварительной проверки ключа вне транзакции нет. `request_hash` = SHA-256 от `v1\nuser_id\nportfolio_id\nCONTRIBUTION\nсумма(2 знака)`; ключ в хэш не входит | реализовано (P4) | `internal/transactions/{hash,repository}.go` |
+| Порядок проверок POST взноса: токен (401) → `Idempotency-Key` (422) → UUID портфеля (422) → тело (400/413/422) → владение (404) → идемпотентность (200/409). Владение проверяется до сравнения ключа, поэтому чужой портфель всегда 404 | реализовано (P4) | `internal/transactions/handler.go` |
+| Деньги в Go — `money.Kopecks` (`int64` копеек); в SQL передаются строкой с `::numeric`, читаются `::text`; агрегаты — `numeric(16,2)` | реализовано (P4) | `internal/money` |
+| Время в ответах API — UTC, RFC 3339 с точностью до секунды; порядок в списках задаётся БД (`created_at` с микросекундами, затем `id`) | реализовано (P3–P4) | `httpx.Timestamp` |
+| `offset` ограничен 1 000 000 (защита от дорогих OFFSET); больше — 422 | реализовано (P4) | `httpx.ParsePage` |
 | Чужой ресурс → 404; невалидный UUID в path → 422 | контракт (P1) | `info.description` OpenAPI |
 | Синтаксически битый JSON → 400; типы/диапазоны/лишние поля/заголовки → 422 | контракт (P1) | OpenAPI Go и Rust |
 | Пагинация `limit`/`offset`, ответ `{items, limit, offset, has_more}` во всех коллекциях | контракт (P1) | `components.schemas.Page` |
@@ -63,4 +68,5 @@
 
 ## 5. Отклонения от плана
 
-Пока нет.
+- Пакет HTTP-слоя называется `internal/httpx` (а не `internal/http`, чтобы не затенять stdlib); пагинация — `internal/httpx/pagination.go` (в инструкции P4 — `internal/http/pagination.go`).
+- У `portfolios` нет отдельного сервисного слоя: только чтение, владелец передаётся в SQL прямо из обработчика.

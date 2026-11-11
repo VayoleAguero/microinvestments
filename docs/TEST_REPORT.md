@@ -10,7 +10,7 @@
 | PostgreSQL (локально) | 16.15 portable (EDB), 127.0.0.1:5433 |
 | Rust | rustc/cargo 1.99.1 (stable-x86_64-pc-windows-msvc) |
 | Go | 1.27.3 |
-| Node.js / Redocly CLI | v26.13.0 portable / @redocly/cli 2.71.2 |
+| Node.js / Redocly CLI | v26.13.0 portable (`C:\dev\node`) / @redocly/cli 2.71.2 |
 | Docker | 29.9.3 / Compose v5.7.0 — демон работает с 2026-11-11 (B-01 закрыт) |
 
 ## P1 — контракты и миграции (2026-11-11)
@@ -71,6 +71,28 @@
 | `docker compose stop -t 15 api-go` (SIGTERM) | 0 | exit code контейнера 0, `shutdown signal received` → `server stopped` |
 | `docker inspect microinvest-api-go-1` | 0 | `User=nonroot`, `ReadonlyRootfs=true` |
 | Проверка `contracts/examples/*` на соответствие JSON-схемам | — | НЕ ЗАПУСКАЛОСЬ: формы auth/me проверены integration-тестами по полям; полный контрактный тест по схемам — в P8 |
+
+## P4 — цели, портфель, виртуальные взносы (2026-11-11)
+
+Рабочая копия перенесена из OneDrive в `C:\Users\maxim\Desktop\microinvestments` (ASCII-путь, B-02); все прогоны ниже — из новой папки.
+
+| Команда (в `services/api-go`, если не указано иное) | Exit | Результат |
+|---|---|---|
+| `gofmt -l .` | 0 | пусто |
+| `go vet ./...` / `go vet -tags=integration ./...` | 0 / 0 | — |
+| `go test -count=1 ./...` | 0 | 39 тестов (+13 к P3): `money` (Parse/String/ParseTotal/лимиты/переполнение), `httpx` (ParsePage, PageResponse, Idempotency-Key), `transactions` (канонический хэш: `"15"`=`"15.0"`=`"15.00"`, фиксированная форма, различение полей) |
+| `go test -tags=integration -count=1 ./...` (`compose.test.yaml`, PostgreSQL 16.15 на tmpfs) | 0 | 69 тестов, 0 FAIL, 0 SKIP; +21 integration: goals 6 (CRUD, частичный PATCH и рост `updated_at`, 19 случаев валидации POST, 8 — PATCH (`{}`, `null`), изоляция, пагинация без дублей, SQL-инъекция в `title`), portfolios 3 (новый пользователь — 1 портфель `"0.00"`/0, агрегат, изоляция), transactions 12 (история: порядок с равными `created_at`, пагинация, пустая; взнос: 201→200 с тем же `id`/`created_at`, текущий баланс на повторе, `"15"`→`"15.00"` 200, 409 без изменения баланса, тот же ключ в другом своём портфеле → 409, ключ другого пользователя независим, 15 случаев валидации без записи; конкурентность; IDOR; инъекции) |
+| `go test -tags=integration -count=30 -run 'Concurrent\|LostResponse' ./internal/transactions/` | 0 | 120 прогонов без сбоев: 10 горутин/1 ключ/1 тело → 1×201 + 9×200, один `id`, 1 строка; 10/1 ключ/разные тела → 1×201 + 9×409, баланс = сумма победителя; 10 разных ключей → 10×201; «потерянный ответ» и клиентский тайм-аут 1 ms + повтор → по одной строке на ключ |
+| `docker run golang:1.27.3 … CGO_ENABLED=1 go test -tags=integration -race -count=1 ./...` (сеть `microinvest-test_default`) | 0 | все пакеты ok, гонок нет |
+| `grep -rn float64 internal/money internal/transactions` (без тестов) | 1 | пусто |
+| `grep -rn calculation internal/{transactions,goals,portfolios}` | 1 | пусто — взносы не обращаются к Rust |
+| `npx @redocly/cli@2.71.2 lint` (оба контракта, после `offset.maximum`) | 0 | `Your API descriptions are valid` |
+| `docker compose up --build -d --wait` (корень) | 0 | postgres, calculation-rust, api-go — healthy; db-migrate exited 0 |
+| `curl`: register ×2, `GET /portfolios/{pid}` | 0 | `{"total_contributed":"0.00","transaction_count":0}` |
+| `curl`: `POST /goals` | 0 | 201 |
+| `curl`: `POST …/transactions` с ключом K, 1500.00 → повтор → 999.00 → пользователь B с K | 0 | 201 → 200 (тот же `id` `184bd1f0-…`, тот же `created_at`) → 409 `IDEMPOTENCY_CONFLICT` → 404 `NOT_FOUND`; история — 1 операция |
+| `psql … select count(*) from virtual_transactions where idempotency_key = K` | 0 | 1 |
+| `docker compose logs api-go` → поиск `Bearer`, `eyJ`, пароля | 1 | 0 совпадений |
 
 ## Детали P1
 

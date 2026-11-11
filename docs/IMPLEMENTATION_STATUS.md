@@ -10,10 +10,10 @@
 | P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | — (Compose-прогон `db-migrate` выполнен после закрытия B-01) |
 | P2 | Rust Calculation Service | PASS | 2026-11-11 | `p2-done` | — |
 | P3 | Go skeleton + auth | PASS | 2026-11-11 | `p3-done` | — |
-| P4 | Goals, portfolio, transactions | NOT STARTED | | | |
+| P4 | Goals, portfolio, transactions | PASS | 2026-11-11 | `p4-done` | — |
 | P5 | Go ↔ Rust | NOT STARTED | | | |
 | P6 | Learning + achievements | NOT STARTED | | | |
-| P7 | Flutter | NOT STARTED | | | B-02, B-03 |
+| P7 | Flutter | NOT STARTED | | | — (B-02, B-03 закрыты) |
 | P8 | E2E, безопасность | NOT STARTED | | | |
 | P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
 | P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
@@ -31,7 +31,7 @@
 | RAM | 7.8 ГБ |
 | Свободно на C: | ~72 ГБ (до установки инструментов) |
 | Виртуализация | гипервизор присутствует (`HypervisorPresent=True`) → VT-x включён |
-| Рабочий каталог | `C:\Users\maxim\OneDrive\Рабочий стол\microinvestments` (кириллица, OneDrive — см. B-02) |
+| Рабочий каталог | `C:\Users\maxim\Desktop\microinvestments` (ASCII, вне OneDrive; перенесён 2026-11-11 из `C:\Users\maxim\OneDrive\Рабочий стол\microinvestments` — см. B-02) |
 
 ### Инструменты
 
@@ -50,7 +50,7 @@
 | Java | для Gradle | OpenJDK 25.0.4 (JBR Android Studio), `JAVA_HOME` = `…\Android Studio\jbr` | OK | вместе с Android Studio |
 | `flutter doctor` | без ошибок для Android | Flutter ✓, Android toolchain ✓ (SDK 37.0.0), Visual Studio ✓; Chrome ✗ (web не требуется) | OK | — |
 | PostgreSQL (локальный, без Docker) | для проверки миграций до B-01 | 16.15 portable (EDB binaries) в `C:\dev\pgsql`, кластер `C:\dev\pgdata-test` на `127.0.0.1:5433`, trust только для localhost | OK | zip `postgresql-16.15-1-windows-x64-binaries.zip` |
-| Node.js | для `npx @redocly/cli` | устанавливается | PENDING | `winget install OpenJS.NodeJS.LTS` |
+| Node.js | для `npx @redocly/cli` | v26.13.0 portable в `C:\dev\node` (не в `PATH`: запуск `PATH="/c/dev/node:$PATH" npx …`) | OK | zip-архив Node.js |
 | GNU Make | любая | 4.4.1 | OK | `winget install ezwinports.make` |
 | jq | любая | 1.8.2 | OK | `winget install jqlang.jq` |
 | bash | для `scripts/*.sh` | GNU bash 5.3.15 (Git Bash, `C:\Program Files\Git\bin\bash.exe`) | OK | вместе с Git |
@@ -70,7 +70,7 @@
 | ID | Описание | Влияет на | Что сделать | Статус |
 |---|---|---|---|---|
 | B-01 | Docker Desktop установлен, но WSL2 активируется только после перезагрузки Windows; демон Docker недоступен | P1 (проверка миграций), P2–P9 (Compose) | Перезагрузить ПК → запустить Docker Desktop → `docker info` и `docker run --rm hello-world` | CLOSED (2026-11-11: `docker info` → 29.9.3, `docker run --rm hello-world` → «Hello from Docker!») |
-| B-02 | Рабочий каталог в OneDrive и с кириллицей/пробелом в пути (`Рабочий стол`) | P7 (Flutter/Gradle на Windows не работают с не-ASCII путями), производительность сборок (синхронизация `target/`, `build/`) | Перенести репозиторий целиком (вместе с `.git`) в `C:\dev\microinvest-edu` до начала P7 — решение за владельцем | OPEN |
+| B-02 | Рабочий каталог в OneDrive и с кириллицей/пробелом в пути (`Рабочий стол`) | P7 (Flutter/Gradle на Windows не работают с не-ASCII путями), производительность сборок (синхронизация `target/`, `build/`) | Перенести репозиторий целиком (вместе с `.git`) в ASCII-путь вне OneDrive до начала P7 — решение за владельцем | CLOSED (2026-11-11: по решению владельца перенесён в `C:\Users\maxim\Desktop\microinvestments` через `robocopy /E` — 4340 файлов, 0 ошибок; `git status` чист, `git fsck` без ошибок; рабочий стол Windows по-прежнему перенаправлен в OneDrive, поэтому папка не видна на рабочем столе) |
 | B-03 | Android SDK/эмулятор не установлены | P7 | Установлены без GUI через `sdkmanager`, лицензии приняты, AVD создан | CLOSED |
 | B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
 | R-01 | Репозиторий только локальный, удалённого нет → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
@@ -129,6 +129,16 @@
 **Остаточные дефекты/риски:** `-race` на Windows не работает без gcc (используется контейнер); полный контрактный тест примеров по JSON-схемам — P8; ограничения logout/XFF/in-memory лимитера описаны в `docs/SECURITY.md`; B-02 (путь в OneDrive с кириллицей) по-прежнему открыт — блокирует P7.
 **Следующий этап:** P4
 
+### Этап P4 — Цели, портфель, виртуальные взносы
+**Статус:** PASS
+**Реализовано:** `services/api-go/internal/money` (`Kopecks` int64, `Parse`/`ParseTotal`/`String`/`Add`, лимиты §4.2); `internal/httpx/{pagination,optional}.go` + `IdempotencyKey` (`limit` 1..100, `offset` 0..1 000 000, `{items,limit,offset,has_more}`; PATCH отличает отсутствие поля от `null`); `internal/goals` (`POST/GET /api/v1/goals`, `GET/PATCH /api/v1/goals/{id}`); `internal/portfolios` (`GET /api/v1/portfolios`, `GET /api/v1/portfolios/{id}` с `SUM`/`COUNT` и `disclaimer`); `internal/transactions` (`GET/POST /api/v1/portfolios/{id}/transactions`, `hash.go`, идемпотентная транзакция `INSERT … ON CONFLICT DO NOTHING`); `testutil.DoWithHeaders`/`ErrorCode`; `contracts/openapi.yaml` — `offset.maximum`; README — сценарий P4.
+**Архитектурные изменения:** нет (границы прежние, Rust не вызывается). Решения 201/200, «текущий баланс», алгоритм идемпотентности и порядок проверок описаны в `docs/ARCHITECTURE.md` §4; отступления (`httpx`, портфели без сервисного слоя) — §5.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P4: `gofmt -l` пусто; `go vet` (+integration) → 0; `go test ./...` → 0 (39); `go test -tags=integration ./...` → 0 (69, 0 SKIP); конкурентные тесты ×30 → 0; `-race` в `golang:1.27.3` → 0; `grep float64` / `grep calculation` → пусто; redocly lint → 0; Compose + curl: 201 → 200 (тот же `id`) → 409 → 404, в БД 1 строка.
+**Демонстрация:** `docker compose up --build -d --wait`, затем curl-сценарий README «Что уже работает (после P4)»: повтор взноса с тем же `Idempotency-Key` → 200 и тот же `id`, другое тело → 409.
+**Коммиты:** `dcc2da0` P4.1 Kopecks; `376058c` P4.2 цели; `05f33d9` P4.3 портфели; `cfae918` P4.4 история; `0fe6599` P4.5 идемпотентный взнос; `d5e5491` P4.6 изоляция и конкурентность; отчёт этапа; тег `p4-done`.
+**Остаточные дефекты/риски:** время в ответах — с точностью до секунды (порядок списков задаёт БД, это не влияет на корректность); агрегат `total_contributed` может превысить 12 целых цифр формата `MoneyOut` лишь после ~10⁶ максимальных взносов — допускается `ParseTotal`, контракт не расширялся (низкая); полный контрактный тест ответов по JSON-схемам — P8.
+**Следующий этап:** P5
+
 ## Журнал применения ИИ
 
 | Дата | Инструмент / модель | Этап | Что сделано | Проверка человеком |
@@ -137,3 +147,4 @@
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P0 | Аудит окружения, установка инструментов, каркас репозитория, ADR-001 | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P2 | Docker-проверки после закрытия B-01 (сборка, healthcheck, SIGTERM, миграции в Compose) | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P3 | Go API: конфиг, HTTP-слой, PostgreSQL, Argon2id, JWT, register/login/me, rate limit, Docker, тесты | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P4 | Перенос репозитория из OneDrive (B-02); деньги в копейках, цели, портфели, история, идемпотентный взнос, тесты изоляции и конкурентности | требуется |

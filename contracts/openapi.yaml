@@ -543,7 +543,7 @@ components:
       name: offset
       in: query
       required: false
-      schema: { type: integer, minimum: 0, default: 0 }
+      schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
 
   responses:
     BadRequest:
