@@ -13,12 +13,12 @@
 | P4 | Goals, portfolio, transactions | PASS | 2026-11-11 | `p4-done` | — |
 | P5 | Go ↔ Rust | PASS | 2026-11-11 | `p5-done` | — |
 | P6 | Learning + achievements | PASS | 2026-11-11 | `p6-done` | — |
-| P7 | Flutter | IN PROGRESS | | | B-05 (место на диске для эмулятора) |
-| P8 | E2E, безопасность | PASS | 2026-11-11 | `p8-done` | — (мобильный E2E — в P7.13, B-05) |
+| P7 | Flutter | PASS | 2026-11-11 | `p7-done` | — |
+| P8 | E2E, безопасность | PASS | 2026-11-11 | `p8-done` | — (мобильный E2E — в P7.13, пройден) |
 | P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
 | P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
 
-**Текущий этап:** P7 — IN PROGRESS: P7.1–P7.13 закоммичены; интеграционный тест на эмуляторе и скриншоты НЕ ЗАПУСКАЛИСЬ — блокер B-05 (нет места на диске). Пока B-05 открыт, по AGENTS.md выполнен независимый этап P8 (PASS). Следующий не зависящий от эмулятора этап — P9 (часть про release-APK тоже требует места на диске). Сверено с `git log` 2026-11-11.
+**Текущий этап:** P9 — NOT STARTED. P1–P8 в PASS: B-05 закрыт, сценарий P7.13 пройден на эмуляторе против реального Compose, скриншоты в `docs/screenshots/`. Сверено с `git log` 2026-11-11.
 
 ## Окружение
 
@@ -78,7 +78,7 @@
 | B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
 | R-01 | Репозиторий только локальный, удалённого нет (`git remote -v` пусто, проверено 2026-11-11) → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
 | R-02 | Windows Smart App Control время от времени блокирует только что собранные `*.test.exe` («An Application Control policy has blocked this file»); от прогона к прогону блокируются разные пакеты. Кроме того, `-race` на Windows без gcc не работает | P3–P9 (локальные `go test`) | Полные прогоны Go-тестов — в контейнере `golang:1.27.3` в сети `microinvest-test_default` (команда в `docs/TEST_REPORT.md` → P5/P6, описание в README); локально — повторный запуск | MITIGATED |
-| B-05 | На диске C: свободно 3,2 ГБ (238 ГБ, занято 99 %). Эмулятор отказывается стартовать: «FATAL | Not enough space to create userdata partition. Available: 3181.28 MB …, need 12288.00 MB» (AVD `microinvest_api35`, раздел данных 10G) | P7.13 (интеграционный тест на эмуляторе, скриншоты), DoD P7 «сценарий на эмуляторе» | Освободить на C: ≥ 13 ГБ (или ≥ 5 ГБ и запускать с `-partition-size 2048`) — что удалять, решает владелец; затем: `emulator -avd microinvest_api35 -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect` → `cd mobile && flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080`. Запуск на Windows desktop не годится: нет `windows/` и R-02 (Smart App Control) | OPEN |
+| B-05 | На диске C: свободно 3,2 ГБ (238 ГБ, занято 99 %). Эмулятор отказывается стартовать: «FATAL | Not enough space to create userdata partition. Available: 3181.28 MB …, need 12288.00 MB» (AVD `microinvest_api35`, раздел данных 10G) | P7.13 (интеграционный тест на эмуляторе, скриншоты), DoD P7 «сценарий на эмуляторе» | Освободить на C: ≥ 13 ГБ (или ≥ 5 ГБ и запускать с `-partition-size 2048`) — что удалять, решает владелец; затем: `emulator -avd microinvest_api35 -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect` → `cd mobile && flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080`. Запуск на Windows desktop не годится: нет `windows/` и R-02 (Smart App Control) | CLOSED (2026-11-11: освобождено место — удалены `mobile/build`, `target/` Rust, кэш Go, Docker build cache; эмулятор сам выбирает раздел данных 6 ГБ; при 7,8 ГБ RAM — Gradle `-Xmx2g`, эмулятор `-memory 1536 -no-window`. `flutter drive` зависал на ожидании расширения драйвера → прогон `flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080`, скриншоты — `scripts/extract-screenshots.sh`; результат — All tests passed, 13 скриншотов) |
 
 ## Отчёты этапов
 
@@ -165,15 +165,25 @@
 **Остаточные дефекты/риски:** ответ с недопустимым вариантом при уже использованном ключе даёт 422, а не 409 (валидация до проверки ключа — сознательно, ключ ответов не раскрывается; низкая); статус `failed` модулю не присваивается (контракт: `not_started`/`passed`); Smart App Control на Windows — как в P5.
 **Следующий этап:** P7
 
+### Этап P7 — Flutter-клиент
+**Статус:** PASS
+**Реализовано:** `mobile/` — Flutter 3.47.9 (Riverpod, Dio, go_router, flutter_secure_storage): `AppConfig` (`API_BASE_URL` через `--dart-define`, release отвергает `http://`), сетевой клиент с разбором ошибок API, токен только в `flutter_secure_storage`, роутер с защитой маршрутов; `Money` на строках/копейках (без `double`); онбординг с дисклеймером, регистрация, вход; главная, цели; портфель и история (страницы по 20, офлайн-плашка); виртуальный взнос — автомат Idle → Confirming → Pending → Succeeded/Uncertain/Failed, повтор с тем же `Idempotency-Key`; прогноз (форма, результат, график, дисклеймер, 503 → понятное сообщение); уроки, тест (ключ попытки сохраняется при обрыве/5xx), результат; достижения, профиль с выходом; RU-локализация и адаптивность (320×568, альбомная, шрифт 200 %); интеграционный тест полного сценария и сборка скриншотов (`scripts/extract-screenshots.sh`).
+**Архитектурные изменения:** нет. Клиент обращается только к Go API.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P7: `flutter analyze` → No issues; `dart format --set-exit-if-changed` → 0 (67 файлов); `flutter test` → 109 PASS; интеграционный тест на эмуляторе API 35 против `docker compose` (порт 8080) → All tests passed (01:21), 13 скриншотов; `grep SharedPreferences lib/` — только комментарий; `localhost`/`10.0.2.2`/токенов в `lib/` нет (кроме doc-комментария `app_config.dart`); тест «release отказывается от http» — PASS.
+**Демонстрация:** `docker compose up -d` → эмулятор → `cd mobile && flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080 > ../itest.log` → `bash scripts/extract-screenshots.sh itest.log`; либо `flutter run` с тем же `--dart-define` и ручное прохождение: регистрация → цель → взнос 1 500,00 → прогноз → 3 урока → 2 достижения.
+**Коммиты:** `c2aa1ee` P7.1; `485a772` P7.2; `3e8b267` P7.3; `d5430c9` P7.4; `8d53169` P7.5; `fd0603f` P7.6; `f880221` P7.7; `53b9d65` P7.8; `8be4a3c` P7.9; `5c01ada` P7.10; `20bd312` P7.11; `d62354f` P7.12; `d389f22`, `12d6937`, `91856ef` P7.13; P7: отчёт этапа; тег `p7-done`.
+**Остаточные дефекты/риски:** `flutter drive` на этой машине зависает на ожидании расширения драйвера (эмулятор без GPU, 7,8 ГБ RAM) — используется `flutter test` + скриншоты из лога; найденный дефект (переполнение выпадающего списка целей на узком экране) исправлен в P7.12; release-APK и подпись — P9; Windows desktop-сборка не поддерживается (нет `windows/`, R-02).
+**Следующий этап:** P9
+
 ### Этап P8 — E2E, безопасность, fault injection
-**Статус:** PASS (backend; мобильный E2E вынесен в P7.13 — НЕ ЗАПУСКАЛОСЬ, B-05)
+**Статус:** PASS (backend; мобильный E2E — в P7.13, пройден 2026-11-11)
 **Реализовано:** `compose.test.yaml` — `api-go` на `127.0.0.1:18080` (APP_ENV=test, тестовый секрет, лимит 5/мин); `Makefile` — `lint`, `test`, `test-stand`, `test-integration`, `test-e2e`, `smoke`, `acceptance`, `verify-no-secrets`, `reset-test-db` (Go-тесты в контейнере из-за R-02); `scripts/{lib,smoke,acceptance,reset-test-db,verify-no-secrets}.sh`; `tests/e2e` — отдельный Go-модуль (stdlib, tag `e2e`), 18 тестов по сценариям №1–18 (№15 — ссылкой на тесты P5), каждый ответ проверяется на `password_hash`/`is_correct`/`$argon2id$`; `docs/SECURITY.md` — модель угроз (STRIDE), чек-лист §12 (16 пунктов) и негативные проверки со ссылками на тесты.
 **Архитектурные изменения:** нет. Тестовый стенд использует те же образы, что `compose.yaml`; e2e управляет контейнерами только проекта `microinvest-test`.
 **Команды проверки:** см. `docs/TEST_REPORT.md` → P8 (прогон с чистого стенда): `make reset-test-db` → 0; `make test-e2e` → 0 (18 PASS); `make smoke` → 0 (2 s); `make acceptance` → 0 (12 s, шаги 3–14); `make test-integration` → 0 (13 пакетов, `-race`); `make verify-no-secrets` → 0 (негативная проверка → 1); `make lint` → 0; `make test` → 0 после повтора (R-02 и устаревший артефакт `thiserror`; Go 10 пакетов, Rust 35, Flutter 109).
 **Демонстрация:** `make test-stand && make acceptance` — сценарий §15 шаги 3–14 с остановкой Rust (503 за ~0.6 s, взносы работают) и перезапуском Go; `make test-e2e` — 18 сценариев атак и отказов.
 **Коммиты:** `bc2d0e4` P8.1 стенд и Makefile; `c10f3bd` P8.2 smoke; `888744d` P8.3 auth/JWT/IDOR; `17564ef` P8.4 идемпотентность; `e2d8f3b` P8.5 отказ Rust; `d4d6638` P8.6 лимиты/утечки/логи/секреты; `1576678` P8.7 приёмка; `f21f13e`, `ade2786` P8.8 SECURITY.md; P8: отчёт этапа; тег `p8-done`.
 **Остаточные дефекты/риски:** дефектов в Go API и Rust не найдено; найденные дефекты скриптов (кириллица в curl на Windows, ложный PASS черновика verify-no-secrets) исправлены до/в коммитах этапа; окно «ответ потерян после COMMIT» на быстром стенде e2e не достигается — покрыто P4 `TestLostResponseRetry`; e2e запускаются на хосте и могут быть заблокированы Smart App Control (R-02, повтор); release-APK — в P9; мобильный E2E — B-05.
-**Следующий этап:** P9 (P7 остаётся IN PROGRESS до закрытия B-05)
+**Следующий этап:** P9
 
 ## Журнал применения ИИ
 
@@ -187,7 +197,7 @@
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P5 | Клиент Rust с бюджетом 2 s и проверкой контракта, `POST /projections`, Compose, golden end-to-end, тесты и замеры отказа Rust | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P6 | Учебные модули без ключей ответов, серверная оценка, идемпотентные попытки с блокировкой пользователя, достижения с `source_attempt_id`, прогресс, тесты параллельных сдач и изоляции | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | — | Сверка этого документа с `git log`/`git tag`: хэши коммитов отчётов, статус блокеров, риск R-02 | требуется |
-| 2026-11-11 | Claude Code (Claude Opus 5.5) | P7 | Flutter-клиент (P7.1–P7.13): конфиг и сеть, хранение токена, роутинг, деньги строкой, экраны, взнос с Idempotency-Key, прогноз, обучение, достижения, профиль, адаптивность; интеграционный тест (не запускался — B-05) | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P7 | Flutter-клиент (P7.1–P7.13): конфиг и сеть, хранение токена, роутинг, деньги строкой, экраны, взнос с Idempotency-Key, прогноз, обучение, достижения, профиль, адаптивность; интеграционный тест на эмуляторе (пройден), сборка скриншотов из лога, подбор памяти Gradle/эмулятора под 7,8 ГБ RAM | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P8 | Тестовый стенд и Makefile, smoke и приёмка, 18 e2e-сценариев безопасности/идемпотентности/отказов, проверка секретов, модель угроз и чек-лист §12 | требуется |
 
 Примечание: P1 (`afdedd4`…`6d8b8bb`) и основную часть P2 (`dc1efe1`…`f3df843`) выполнил владелец репозитория (maxim) самостоятельно — со слов владельца, 2026-11-11. Поэтому записей о применении ИИ для этих коммитов нет, и трейлера `Co-Authored-By` в них тоже нет.

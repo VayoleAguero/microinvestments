@@ -130,6 +130,22 @@
 | `GET /learning/progress`; `GET /achievements` | 0 | `{"total_modules":3,"passed_modules":1,"progress_percent":33}`; FIRST `unlocked:true`, THREE `false` |
 | `docker compose logs api-go --since 2m \| grep -ic "is_correct\|password"` | 1 | `0` |
 
+## P7 — Flutter-клиент (2026-11-11)
+
+Окружение: Windows 11 Home 10.0.26200, i7-8750H, 7.8 ГБ RAM; Flutter 3.47.9 / Dart 3.13.7; Android SDK 35, эмулятор `microinvest_api35` (x86_64, `-gpu swiftshader_indirect -memory 1536 -no-window`); backend — `docker compose` (проект `microinvest`, `127.0.0.1:8080`, из эмулятора `10.0.2.2:8080`); Gradle `-Xmx2g`.
+
+| Команда (из `mobile/`) | Exit | Время | Результат |
+|---|---|---|---|
+| `flutter analyze` | 0 | 19 s | No issues found |
+| `dart format --output=none --set-exit-if-changed lib test integration_test test_driver` | 0 | 1 s | 67 файлов, 0 изменено |
+| `flutter test` | 0 | 40 s | 109 PASS, 0 FAIL (в т.ч. `test/adaptive/layout_test.dart` — 17 экранов × 3 конфигурации) |
+| `flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080` | 0 | 01:21 (+ сборка ~50 s) | All tests passed: регистрация → 0,00 ₽ → цель → взнос 1 500,00 → история → прогноз 19 500,00 / 20 095,86 ₽ с дисклеймером → 3 урока → «Получено 2 из 2» → главная 1 500,00 ₽ |
+| `bash scripts/extract-screenshots.sh <лог>` (из корня) | 0 | 1 s | 13 PNG 1080×2400 в `docs/screenshots/`, сигнатура PNG проверена |
+| `grep -rn SharedPreferences lib/` | — | — | 1 совпадение — комментарий «никогда — в SharedPreferences» |
+| `grep -rnE "localhost\|127\.0\.0\.1\|10\.0\.2\.2\|eyJ" lib/` | — | — | 1 совпадение — doc-комментарий `app_config.dart` |
+
+Предыдущие прогоны (исправлены до итогового): `flutter drive` — изолят не отдавал `ext.flutter.driver` > 10 мин (обход — `flutter test`); assertion суммы «0,00 ₽» — ключ висел на самом `Text` (`matchRoot: true`); ожидание кнопки теста вне видимой области ленивого списка (ожидание заголовка «Отвечено 0 из N»); сборка Gradle с шаблонными `-Xmx8G` — TimeoutException.
+
 ## P8 — E2E, безопасность, fault injection (2026-11-11)
 
 Окружение: Windows 11 Home 10.0.26200, i7-8750H, 7.8 ГБ RAM; Docker 29.9.3 / Compose 5.7.0 (WSL2); Go 1.27.3 (e2e — на хосте, остальные Go-тесты — в `golang:1.27.3`); Rust 1.99.1; Flutter 3.47.9; PostgreSQL 16.15 (tmpfs). Стенд — `compose.test.yaml` (проект `microinvest-test`, API `127.0.0.1:18080`). Итоговый прогон — с чистого стенда, команды из корня репозитория в Git Bash.

@@ -1,4 +1,5 @@
-import 'dart:io' show Directory, File, Platform;
+import 'dart:convert' show base64Encode;
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,12 +36,19 @@ void main() {
         await tester.pumpAndSettle();
       }
       final png = await binding.takeScreenshot(name);
-      // При `flutter test` драйвера нет: PNG сохраняется в кэш приложения на
-      // устройстве, откуда его забирает `adb exec-out run-as … cat`.
-      final file = File('${Directory.systemTemp.path}/screenshots/$name.png');
-      await file.create(recursive: true);
-      await file.writeAsBytes(png);
-      debugPrint('[flow] screenshot $name ${png.length} bytes ${file.path}');
+      // При `flutter test` драйвера нет, а приложение после прогона удаляется
+      // вместе с кэшем. Поэтому PNG печатается в вывод теста кусками base64:
+      //   [png] <name> <i>/<n> <chunk>
+      // и собирается на хосте: scripts/extract-screenshots.sh <лог>.
+      final b64 = base64Encode(png);
+      const chunk = 2000;
+      final n = (b64.length + chunk - 1) ~/ chunk;
+      for (var i = 0; i < n; i++) {
+        final end = (i + 1) * chunk < b64.length ? (i + 1) * chunk : b64.length;
+        // ignore: avoid_print — debugPrint ограничивает скорость и режет строки
+        print('[png] $name ${i + 1}/$n ${b64.substring(i * chunk, end)}');
+      }
+      debugPrint('[flow] screenshot $name ${png.length} bytes');
     }
 
     /// Ждёт появления виджета: ответы реального API приходят не за один кадр.
