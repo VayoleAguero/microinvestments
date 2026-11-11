@@ -15,7 +15,7 @@ RUN mkdir src \
 COPY src ./src
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 COPY --from=build /src/target/release/calculation-rust /app/calculation-rust
 USER nonroot:nonroot
 ENV CALC_BIND_ADDR=0.0.0.0:8081
