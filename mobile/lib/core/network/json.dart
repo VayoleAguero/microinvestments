@@ -49,15 +49,15 @@ DateTime? readTimeOrNull(Json json, String key) =>
     json[key] == null ? null : readTime(json, key);
 
 /// Страница коллекции `{items, limit, offset, has_more}` (OpenAPI `Page`).
-class Page<T> {
-  const Page({
+class ApiPage<T> {
+  const ApiPage({
     required this.items,
     required this.limit,
     required this.offset,
     required this.hasMore,
   });
 
-  factory Page.fromJson(Json json, T Function(Json) item) => Page(
+  factory ApiPage.fromJson(Json json, T Function(Json) item) => ApiPage(
     items: readList(json, 'items', item),
     limit: readInt(json, 'limit'),
     offset: readInt(json, 'offset'),

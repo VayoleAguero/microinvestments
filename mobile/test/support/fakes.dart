@@ -1,0 +1,84 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:microinvest_edu/core/money/money.dart';
+import 'package:microinvest_edu/core/network/json.dart' show ApiPage;
+import 'package:microinvest_edu/core/providers.dart';
+import 'package:microinvest_edu/core/storage/token_storage.dart';
+import 'package:microinvest_edu/features/goals/data/goals_repository.dart';
+import 'package:microinvest_edu/features/learning/data/learning_repository.dart';
+import 'package:microinvest_edu/features/portfolio/data/portfolio_repository.dart';
+import 'package:mocktail/mocktail.dart';
+
+import 'harness.dart';
+
+class MockGoalsRepository extends Mock implements GoalsRepository {}
+
+class MockPortfolioRepository extends Mock implements PortfolioRepository {}
+
+class MockLearningRepository extends Mock implements LearningRepository {}
+
+const portfolioId = '9f1c2d3e-4b5a-4c6d-8e7f-a0b1c2d3e4f5';
+
+Portfolio portfolio([String total = '0.00', int count = 0]) => Portfolio(
+  id: portfolioId,
+  title: 'Учебный портфель',
+  totalContributed: Money.fromApi(total),
+  transactionCount: count,
+  disclaimer: 'Все суммы и операции виртуальные',
+);
+
+Goal goal({String id = 'g1', String title = 'Обучение'}) => Goal(
+  id: id,
+  title: title,
+  targetAmount: Money.fromApi('120000.00'),
+  contributionAmount: Money.fromApi('3000.00'),
+  periodMonths: 36,
+  createdAt: DateTime.utc(2026, 11, 8),
+  updatedAt: DateTime.utc(2026, 11, 8),
+);
+
+/// Дублёры всех репозиториев вошедшего пользователя с нейтральными ответами по умолчанию.
+class SignedIn {
+  SignedIn() {
+    registerFallbackValue(Money.zero);
+    registerFallbackValue(<String, dynamic>{});
+    registerFallbackValue(
+      const GoalInput(
+        title: 't',
+        targetAmount: Money.zero,
+        contributionAmount: Money.zero,
+        periodMonths: 1,
+      ),
+    );
+    when(() => auth.me()).thenAnswer((_) async => testUser);
+    when(() => portfolios.primary()).thenAnswer((_) async => portfolio());
+    when(() => goals.list()).thenAnswer(
+      (_) async =>
+          const ApiPage<Goal>(items: [], limit: 100, offset: 0, hasMore: false),
+    );
+    when(() => learning.progress())
+        .thenAnswer((_) async => const LearningProgress(3, 0, 0));
+    when(() => learning.modules()).thenAnswer((_) async => const []);
+  }
+
+  final auth = MockAuthRepository();
+  final goals = MockGoalsRepository();
+  final portfolios = MockPortfolioRepository();
+  final learning = MockLearningRepository();
+  final tokens = MemoryTokenStorage('valid-token');
+
+  /// Подмены репозиториев данных (без auth).
+  List<Override> get dataOverrides => [
+    goalsRepositoryProvider.overrideWithValue(goals),
+    portfolioRepositoryProvider.overrideWithValue(portfolios),
+    learningRepositoryProvider.overrideWithValue(learning),
+  ];
+
+  List<Override> get overrides => [
+    authRepositoryProvider.overrideWithValue(auth),
+    ...dataOverrides,
+  ];
+
+  Future<void> pump(WidgetTester tester, {List<Override> extra = const []}) =>
+      pumpApp(tester, tokens: tokens, overrides: [...overrides, ...extra]);
+}

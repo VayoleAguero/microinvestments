@@ -4,8 +4,13 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/auth_form_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/dashboard/presentation/dashboard_screen.dart';
+import '../../features/goals/presentation/goal_form_screen.dart';
+import '../../features/goals/presentation/goals_list_screen.dart';
+import '../widgets/home_shell.dart';
 
-/// Маршруты приложения (§9.1). Экраны подключаются по мере реализации фич.
+/// Маршруты приложения (§9.1). Разделы с нижней навигацией — в [ShellRoute],
+/// остальные экраны открываются поверх (`context.push`) с кнопкой «Назад».
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/', builder: (_, _) => const SplashScreen()),
   GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
@@ -17,16 +22,39 @@ final List<RouteBase> appRoutes = [
     path: '/register',
     builder: (_, _) => const AuthFormScreen(mode: AuthMode.register),
   ),
-  for (final path in const ['/home'])
+  ShellRoute(
+    builder: (_, state, child) =>
+        HomeShell(location: state.uri.path, child: child),
+    routes: [
+      GoRoute(path: '/home', builder: (_, _) => const DashboardScreen()),
+      for (final path in const ['/portfolio', '/learning', '/profile'])
+        GoRoute(path: path, builder: (_, _) => _Pending(path)),
+    ],
+  ),
+  GoRoute(path: '/goals', builder: (_, _) => const GoalsListScreen()),
+  GoRoute(path: '/goals/new', builder: (_, _) => const GoalFormScreen()),
+  GoRoute(
+    path: '/goals/:id',
+    builder: (_, s) => GoalFormScreen(id: s.pathParameters['id']),
+  ),
+  for (final path in const [
+    '/portfolio/contribute',
+    '/portfolio/history',
+    '/projection',
+    '/projection/result',
+    '/achievements',
+  ])
     GoRoute(path: path, builder: (_, _) => _Pending(path)),
 ];
 
-/// Временный экран для ещё не реализованных маршрутов (заменяется в P7.6+).
+/// Временный экран для ещё не реализованных маршрутов (заменяется в P7.7+).
 class _Pending extends StatelessWidget {
   const _Pending(this.path);
   final String path;
 
   @override
-  Widget build(BuildContext context) =>
-      Scaffold(body: Center(child: Text(path)));
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(),
+    body: Center(child: Text(path)),
+  );
 }

@@ -8,21 +8,27 @@ import 'package:microinvest_edu/features/auth/application/session.dart';
 import 'package:microinvest_edu/features/auth/data/auth_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../support/fakes.dart';
 import '../../support/harness.dart';
 
 void main() {
   late MockAuthRepository auth;
   late MemoryTokenStorage tokens;
+  late SignedIn data; // дублёры данных главного экрана
 
   setUp(() {
     auth = MockAuthRepository();
     tokens = MemoryTokenStorage();
+    data = SignedIn();
   });
 
   Future<void> start(WidgetTester tester) => pumpApp(
     tester,
     tokens: tokens,
-    overrides: [authRepositoryProvider.overrideWithValue(auth)],
+    overrides: [
+      authRepositoryProvider.overrideWithValue(auth),
+      ...data.dataOverrides,
+    ],
   );
 
   Future<void> openLogin(WidgetTester tester) async {
@@ -184,7 +190,7 @@ void main() {
     expect(find.text('Нет связи с сервером'), findsOneWidget);
     await tester.tap(find.text('Повторить'));
     await tester.pumpAndSettle();
-    expect(find.text('Повторить'), findsNothing);
+    expect(find.byKey(const Key('total-contributed')), findsOneWidget);
     expect(calls, 2);
   });
 
