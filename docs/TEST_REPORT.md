@@ -130,6 +130,54 @@
 | `GET /learning/progress`; `GET /achievements` | 0 | `{"total_modules":3,"passed_modules":1,"progress_percent":33}`; FIRST `unlocked:true`, THREE `false` |
 | `docker compose logs api-go --since 2m \| grep -ic "is_correct\|password"` | 1 | `0` |
 
+## P8 — E2E, безопасность, fault injection (2026-11-11)
+
+Окружение: Windows 11 Home 10.0.26200, i7-8750H, 7.8 ГБ RAM; Docker 29.9.3 / Compose 5.7.0 (WSL2); Go 1.27.3 (e2e — на хосте, остальные Go-тесты — в `golang:1.27.3`); Rust 1.99.1; Flutter 3.47.9; PostgreSQL 16.15 (tmpfs). Стенд — `compose.test.yaml` (проект `microinvest-test`, API `127.0.0.1:18080`). Итоговый прогон — с чистого стенда, команды из корня репозитория в Git Bash.
+
+| Команда | Exit | Время | Результат |
+|---|---|---|---|
+| `make reset-test-db` | 0 | 3 s | стенд удалён (`down -v`); защита: `COMPOSE_TEST_PROJECT=microinvest bash scripts/reset-test-db.sh` → exit 1 «ожидался microinvest-test» |
+| `make test-e2e` (поднимает стенд `--wait`) | 0 | 44 s | 18 PASS, 0 FAIL — список ниже |
+| `make smoke` | 0 | 2 s | `SMOKE OK`: healthz/readyz → регистрация → me → портфель 0.00 → цель → взнос 1500.00 → повтор тем же ключом (200, тот же id) → прогноз 13 точек → модули без `is_correct` → попытка 3/3 → `FIRST_LESSON_PASSED`; на основном стенде (`API_BASE_URL=http://localhost:8080`) — тоже OK |
+| `make acceptance` | 0 | 12 s | `ACCEPTANCE OK (шаги 3–14)`: прогноз 1500+3000×36 @6 % — 37 точек, внесено 109500.00, оценка 119803.34; stop Rust → 503 `CALCULATION_UNAVAILABLE` за 608 мс, взнос 201; start → 200; restart Go → данные на месте; второй пользователь → 404 |
+| `make test-integration` | 0 | 22 s | Go `-tags=integration -race` в контейнере: 13 пакетов ok (auth, calculation, config, goals, health, httpx, learning, money, portfolios, projections, repository, server, transactions); в сообщении коммита P8.1 ошибочно указано 12 |
+| `make verify-no-secrets` | 0 | 7 s | Git, логи обоих стендов, debug-APK — OK. Негативная проверка: `JWT_SECRET=…` и `BEGIN RSA PRIVATE KEY` в индексированном файле → FAIL, exit 1 (файл удалён из индекса) |
+| `make lint` | 0 | 27 s | gofmt/vet, `cargo fmt --check`/clippy `-D warnings`, `dart format`/`flutter analyze` — без замечаний |
+| `make test` | 2 → 0 | 106 s | первый запуск: Rust `properties-*.exe` заблокирован Smart App Control (`os error 4551`, R-02); после повтора — doc-тесты `E0463 can't find crate for thiserror` (устаревший артефакт в `target/`, исправлено `cargo clean -p thiserror -p thiserror-impl`). Итог: Go 10 пакетов ok (`-race`, контейнер), Rust 35 passed (17 unit, 4 golden, 11 HTTP, 3 property) + 0 doc, Flutter 109 passed |
+
+**E2E (`tests/e2e`, `go test -tags=e2e -count=1 -v ./...`) — соответствие сценариям P8 §5:**
+
+| № | Тест | Факт |
+|---|---|---|
+| 1 | `TestNFR04_SQLInjection` | инъекции в email → 422, login → 401/422, path → 4xx; title `x'); DROP TABLE users;--` сохранён как текст; таблиц и `users` не изменилось |
+| 2 | `TestNFR02_ForeignResources404` | 6 запросов B к ресурсам A → 404 без email/id/сумм A; баланс и цель A неизменны |
+| 3 | `TestNFR01_JWTRejected` | 11 видов токенов → 401 `UNAUTHENTICATED`; валидный тестовый → 200 |
+| 4 | `TestNFR03_MissingIdempotencyKey` | без ключа / не-UUID / пробелы → 4xx, 0 строк |
+| 5 | `TestNFR03_SameKeyDifferentBody409` | 409 `IDEMPOTENCY_CONFLICT`, баланс 1500.00; для попыток — 409 по ответам и по модулю |
+| 6 | `TestNFR03_TenConcurrentSameKey` | один 201, один id, 1 строка; 10 параллельных попыток — один `attempt_id`, одно достижение |
+| 7 | `TestNFR03_TimeoutThenRetrySameKey`, `TestNFR03_ConnectionDroppedAfterSend` | тайм-ауты 1–250 мс: 1 мс → повтор 201, ≥ 5 мс → 200; разрыв сокета после отправки ×5 → повтор 201 (сервер откатывает); всегда ровно 1 строка на ключ. Случай «COMMIT, ответ потерян» детерминированно — P4 `TestLostResponseRetry` |
+| 8 | `TestFR08_RepeatLessonOneAchievement` | 3 сдачи → 1 достижение, 3 попытки; 3 урока → 2 достижения; баланс 0.00 |
+| 9 | `TestNFR04_BodyTooLarge413` | ≈ 72 KiB на 7 write-эндпоинтах → 413 `PAYLOAD_TOO_LARGE` |
+| 10 | `TestNFR04_MalformedAndWrongTypes` | 3 × 400, 13 × 422 с верным `details.field`, `text/plain` → 422 |
+| 11 | `TestNFR02_NoSensitiveFields` + проверка каждого ответа в `client.do` | `password_hash`, `is_correct`, `$argon2id$` не найдены |
+| 12 | `TestFR01_LoginRateLimit` | 5 × 401, 6-й → 429 `RATE_LIMITED`, `Retry-After` в 1..60 |
+| 13 | `TestNFR05_RustStopped` | 503 за 0.50 s; цели/взнос/история/уроки/достижения работают; `readyz` calculation=down; после start → 200 |
+| 14 | `TestNFR05_RustTimeout` | `pause` → 503 за 2.004 s; основные операции работают |
+| 15 | — (unit/integration P5) | `TestCalculateUnexpectedClientErrorIsBadGateway`, `TestCalculateServerErrors`, `TestProjectionRustFailuresMapped` |
+| 16 | `TestNFR05_RustNotPublished` | `127.0.0.1:8081` отклоняет; в `compose.yaml` у Rust/Postgres нет `ports` |
+| 17 | `TestNFR01_NoSecretsInLogs` | ≈ 300 KB логов api-go + calculation-rust: нет паролей 18 пользователей прогона, JWT, `$argon2id$`, `Authorization: Bearer`, секретов стенда; `request_id` есть |
+| 18 | `TestFR03_PersistenceAfterRestart` | `restart api-go` → тот же токен, цель/баланс/прогресс на месте, вход работает |
+
+**Найденные дефекты P8:**
+
+| # | Дефект | Серьёзность | Статус |
+|---|---|---|---|
+| 1 | `scripts/lib.sh`: тело запроса через аргумент `--data` в Git Bash на Windows искажало кириллицу (название цели «Обучение» сохранялось как «��������») | средняя (скрипт, не API) | исправлено в P8.7: `--data-binary @file` |
+| 2 | `verify-no-secrets.sh` (черновик): шаблон `-----BEGIN…` воспринимался `git grep` как опция; после правки allow-list — пустая альтернатива `'|…'` отключала все проверки (exit 0 при подложенном секрете) | высокая (ложный PASS) | исправлено до коммита P8.6; негативная проверка добавлена в отчёт |
+| 3 | Rust doc-тесты на Windows: `E0463 thiserror` из-за устаревшего артефакта в `target/` | низкая (окружение) | `cargo clean -p thiserror -p thiserror-impl` |
+
+Дефектов в Go API и Rust e2e-прогоны не выявили. Мобильный E2E (P7.13, эмулятор) — **НЕ ЗАПУСКАЛОСЬ**: блокер B-05 (нет места на диске).
+
 ## Детали P1
 
 Проверенные ограничения (`assert_constraints.sql`): канонический email, уникальность email, только Argon2id-хэши, `period_months` 0/601, пустой `title`, `target_amount < 1.00`, `contribution_amount = 0`, валюта ≠ RUB, сумма взноса 0 и > 1 000 000.00, `operation_type` ≠ CONTRIBUTION, взнос в чужой портфель (составной FK), повтор `idempotency_key`, `request_hash` не hex, второй верный вариант, ответ вариантом другого вопроса, `score > total`, дубль достижения, неизвестный код достижения, не-демо инструмент, отрицательные `units`.

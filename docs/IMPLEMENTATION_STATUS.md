@@ -14,11 +14,11 @@
 | P5 | Go ↔ Rust | PASS | 2026-11-11 | `p5-done` | — |
 | P6 | Learning + achievements | PASS | 2026-11-11 | `p6-done` | — |
 | P7 | Flutter | IN PROGRESS | | | B-05 (место на диске для эмулятора) |
-| P8 | E2E, безопасность | NOT STARTED | | | |
+| P8 | E2E, безопасность | PASS | 2026-11-11 | `p8-done` | — (мобильный E2E — в P7.13, B-05) |
 | P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
 | P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
 
-**Текущий этап:** P7 — IN PROGRESS: P7.1–P7.12 закоммичены, P7.13 (интеграционный тест) написан, но НЕ ЗАПУСКАЛСЯ — блокер B-05 (нет места на диске для эмулятора). Сверено с `git log` 2026-11-11.
+**Текущий этап:** P7 — IN PROGRESS: P7.1–P7.13 закоммичены; интеграционный тест на эмуляторе и скриншоты НЕ ЗАПУСКАЛИСЬ — блокер B-05 (нет места на диске). Пока B-05 открыт, по AGENTS.md выполнен независимый этап P8 (PASS). Следующий не зависящий от эмулятора этап — P9 (часть про release-APK тоже требует места на диске). Сверено с `git log` 2026-11-11.
 
 ## Окружение
 
@@ -48,6 +48,7 @@
 | Flutter / Dart | stable | Flutter 3.47.9 (stable, rev c197ca5199), Dart 3.13.7 | OK | `git clone -b stable --depth 1` в `C:\dev\flutter`, `C:\dev\flutter\bin` в PATH пользователя |
 | Android Studio | любая актуальная | AI-262.10968.63 (build 2622.16730706) | OK | `winget install Google.AndroidStudio` |
 | Android SDK | API 34+ | cmdline-tools 23.0, platform-tools 37.0.1, emulator 37.2.13, platforms/android-37.0, build-tools 37.0.0, system-image android-35 google_apis x86_64; `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk` | OK | cmdline-tools из `dl.google.com` (SHA-1 сверен) + `sdkmanager --install` |
+| Android NDK / CMake | для сборки APK (плагины Flutter) | NDK 28.2.13676358, CMake 3.22.1 | OK | NDK: `sdkmanager --package_file=<файл с ndk;28.2.13676358>` (sdkmanager.bat разбивает `;` в аргументе); CMake поставлен Gradle автоматически при первой сборке (P7) |
 | Эмулятор | AVD | `microinvest_api35` (pixel_6, API 35, x86_64) | OK | `avdmanager create avd` |
 | Java | для Gradle | OpenJDK 25.0.4 (JBR Android Studio), `JAVA_HOME` = `…\Android Studio\jbr` | OK | вместе с Android Studio |
 | `flutter doctor` | без ошибок для Android | Flutter ✓, Android toolchain ✓ (SDK 37.0.0), Visual Studio ✓; Chrome ✗ (web не требуется) | OK | — |
@@ -164,6 +165,16 @@
 **Остаточные дефекты/риски:** ответ с недопустимым вариантом при уже использованном ключе даёт 422, а не 409 (валидация до проверки ключа — сознательно, ключ ответов не раскрывается; низкая); статус `failed` модулю не присваивается (контракт: `not_started`/`passed`); Smart App Control на Windows — как в P5.
 **Следующий этап:** P7
 
+### Этап P8 — E2E, безопасность, fault injection
+**Статус:** PASS (backend; мобильный E2E вынесен в P7.13 — НЕ ЗАПУСКАЛОСЬ, B-05)
+**Реализовано:** `compose.test.yaml` — `api-go` на `127.0.0.1:18080` (APP_ENV=test, тестовый секрет, лимит 5/мин); `Makefile` — `lint`, `test`, `test-stand`, `test-integration`, `test-e2e`, `smoke`, `acceptance`, `verify-no-secrets`, `reset-test-db` (Go-тесты в контейнере из-за R-02); `scripts/{lib,smoke,acceptance,reset-test-db,verify-no-secrets}.sh`; `tests/e2e` — отдельный Go-модуль (stdlib, tag `e2e`), 18 тестов по сценариям №1–18 (№15 — ссылкой на тесты P5), каждый ответ проверяется на `password_hash`/`is_correct`/`$argon2id$`; `docs/SECURITY.md` — модель угроз (STRIDE), чек-лист §12 (16 пунктов) и негативные проверки со ссылками на тесты.
+**Архитектурные изменения:** нет. Тестовый стенд использует те же образы, что `compose.yaml`; e2e управляет контейнерами только проекта `microinvest-test`.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P8 (прогон с чистого стенда): `make reset-test-db` → 0; `make test-e2e` → 0 (18 PASS); `make smoke` → 0 (2 s); `make acceptance` → 0 (12 s, шаги 3–14); `make test-integration` → 0 (13 пакетов, `-race`); `make verify-no-secrets` → 0 (негативная проверка → 1); `make lint` → 0; `make test` → 0 после повтора (R-02 и устаревший артефакт `thiserror`; Go 10 пакетов, Rust 35, Flutter 109).
+**Демонстрация:** `make test-stand && make acceptance` — сценарий §15 шаги 3–14 с остановкой Rust (503 за ~0.6 s, взносы работают) и перезапуском Go; `make test-e2e` — 18 сценариев атак и отказов.
+**Коммиты:** `bc2d0e4` P8.1 стенд и Makefile; `c10f3bd` P8.2 smoke; `888744d` P8.3 auth/JWT/IDOR; `17564ef` P8.4 идемпотентность; `e2d8f3b` P8.5 отказ Rust; `d4d6638` P8.6 лимиты/утечки/логи/секреты; `1576678` P8.7 приёмка; `f21f13e`, `ade2786` P8.8 SECURITY.md; P8: отчёт этапа; тег `p8-done`.
+**Остаточные дефекты/риски:** дефектов в Go API и Rust не найдено; найденные дефекты скриптов (кириллица в curl на Windows, ложный PASS черновика verify-no-secrets) исправлены до/в коммитах этапа; окно «ответ потерян после COMMIT» на быстром стенде e2e не достигается — покрыто P4 `TestLostResponseRetry`; e2e запускаются на хосте и могут быть заблокированы Smart App Control (R-02, повтор); release-APK — в P9; мобильный E2E — B-05.
+**Следующий этап:** P9 (P7 остаётся IN PROGRESS до закрытия B-05)
+
 ## Журнал применения ИИ
 
 | Дата | Инструмент / модель | Этап | Что сделано | Проверка человеком |
@@ -176,5 +187,7 @@
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P5 | Клиент Rust с бюджетом 2 s и проверкой контракта, `POST /projections`, Compose, golden end-to-end, тесты и замеры отказа Rust | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P6 | Учебные модули без ключей ответов, серверная оценка, идемпотентные попытки с блокировкой пользователя, достижения с `source_attempt_id`, прогресс, тесты параллельных сдач и изоляции | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | — | Сверка этого документа с `git log`/`git tag`: хэши коммитов отчётов, статус блокеров, риск R-02 | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P7 | Flutter-клиент (P7.1–P7.13): конфиг и сеть, хранение токена, роутинг, деньги строкой, экраны, взнос с Idempotency-Key, прогноз, обучение, достижения, профиль, адаптивность; интеграционный тест (не запускался — B-05) | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P8 | Тестовый стенд и Makefile, smoke и приёмка, 18 e2e-сценариев безопасности/идемпотентности/отказов, проверка секретов, модель угроз и чек-лист §12 | требуется |
 
 Примечание: P1 (`afdedd4`…`6d8b8bb`) и основную часть P2 (`dc1efe1`…`f3df843`) выполнил владелец репозитория (maxim) самостоятельно — со слов владельца, 2026-11-11. Поэтому записей о применении ИИ для этих коммитов нет, и трейлера `Co-Authored-By` в них тоже нет.
