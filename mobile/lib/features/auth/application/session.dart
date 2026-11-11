@@ -33,15 +33,21 @@ class SessionNotifier extends AsyncNotifier<User?> {
     }
   }
 
+  /// Сессия завершилась из-за 401 (а не обычного выхода) — экран входа сообщит об этом.
+  bool get wasExpired => _expired;
+  bool _expired = false;
+
   /// Сохраняет токен после успешного входа/регистрации.
   Future<void> signIn(AuthResult result) async {
     await ref.read(tokenStorageProvider).write(result.accessToken);
+    _expired = false;
     state = AsyncData(result.user);
   }
 
   /// Выход выполняется локально: токен удаляется с устройства (сервер logout не поддерживает).
   Future<void> signOut() async {
     await ref.read(tokenStorageProvider).delete();
+    _expired = false;
     state = const AsyncData(null);
   }
 
@@ -50,6 +56,7 @@ class SessionNotifier extends AsyncNotifier<User?> {
     if (state.isLoading) return; // build сам обработает 401 от /me
     if (state.value == null) return;
     unawaited(ref.read(tokenStorageProvider).delete());
+    _expired = true;
     state = const AsyncData(null);
   }
 
