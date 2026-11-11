@@ -1,0 +1,5 @@
+date=2026-11-12T01:13:54+03:00
+commit=744e733
+k6_image=grafana/k6:1.0.0 vus=10 duration=60s runs=3 pause=10s warmup=60s
+docker=29.9.3
+images=postgres:16.15-alpine sha256:7b40427fcd22 sha256:62d371282f2c
