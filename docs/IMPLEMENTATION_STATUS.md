@@ -7,9 +7,9 @@
 | Этап | Название | Статус | Дата | Тег | Блокеры |
 |---|---|---|---|---|---|
 | P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | блокеры окружения B-01, B-02 зафиксированы (влияют на следующие этапы) |
-| P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | Compose-прогон `db-migrate` отложен до B-01 (миграции проверены на локальном PostgreSQL 16.15) |
-| P2 | Rust Calculation Service | PARTIAL | 2026-11-11 | — (после Docker-проверки) | код и тесты PASS; сборка образа/healthcheck в контейнере/SIGTERM — после B-01 |
-| P3 | Go skeleton + auth | NOT STARTED | | | |
+| P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | — (Compose-прогон `db-migrate` выполнен после закрытия B-01) |
+| P2 | Rust Calculation Service | PASS | 2026-11-11 | `p2-done` | — |
+| P3 | Go skeleton + auth | IN PROGRESS | | | |
 | P4 | Goals, portfolio, transactions | NOT STARTED | | | |
 | P5 | Go ↔ Rust | NOT STARTED | | | |
 | P6 | Learning + achievements | NOT STARTED | | | |
@@ -41,8 +41,8 @@
 | Go | ≥ 1.22 | go1.27.3 windows/amd64 | OK | `winget install GoLang.Go` |
 | Rust (rustup) | stable | rustup 1.29.3; rustc/cargo 1.99.1, `stable-x86_64-pc-windows-msvc` | OK | `winget install Rustlang.Rustup` |
 | VS Build Tools (C++ для линковки Rust MSVC) | VC Tools x64 | 17.14.44 | OK | `winget install Microsoft.VisualStudio.2022.BuildTools` (workload VCTools) |
-| Docker Desktop | Compose v2 | клиент Docker 29.9.3, Compose v5.7.0; **демон не запущен** | BLOCKED (B-01) | `winget install Docker.DockerDesktop` |
-| WSL2 | для Docker Desktop | компоненты включены, **требуется перезагрузка** | BLOCKED (B-01) | `wsl --install --no-distribution` |
+| Docker Desktop | Compose v2 | Docker 29.9.3 (демон работает), Compose v5.7.0 | OK | `winget install Docker.DockerDesktop` |
+| WSL2 | для Docker Desktop | активирован после перезагрузки | OK | `wsl --install --no-distribution` |
 | Flutter / Dart | stable | Flutter 3.47.9 (stable, rev c197ca5199), Dart 3.13.7 | OK | `git clone -b stable --depth 1` в `C:\dev\flutter`, `C:\dev\flutter\bin` в PATH пользователя |
 | Android Studio | любая актуальная | AI-262.10968.63 (build 2622.16730706) | OK | `winget install Google.AndroidStudio` |
 | Android SDK | API 34+ | cmdline-tools 23.0, platform-tools 37.0.1, emulator 37.2.13, platforms/android-37.0, build-tools 37.0.0, system-image android-35 google_apis x86_64; `ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk` | OK | cmdline-tools из `dl.google.com` (SHA-1 сверен) + `sdkmanager --install` |
@@ -69,7 +69,7 @@
 
 | ID | Описание | Влияет на | Что сделать | Статус |
 |---|---|---|---|---|
-| B-01 | Docker Desktop установлен, но WSL2 активируется только после перезагрузки Windows; демон Docker недоступен | P1 (проверка миграций), P2–P9 (Compose) | Перезагрузить ПК → запустить Docker Desktop → `docker info` и `docker run --rm hello-world` | OPEN |
+| B-01 | Docker Desktop установлен, но WSL2 активируется только после перезагрузки Windows; демон Docker недоступен | P1 (проверка миграций), P2–P9 (Compose) | Перезагрузить ПК → запустить Docker Desktop → `docker info` и `docker run --rm hello-world` | CLOSED (2026-11-11: `docker info` → 29.9.3, `docker run --rm hello-world` → «Hello from Docker!») |
 | B-02 | Рабочий каталог в OneDrive и с кириллицей/пробелом в пути (`Рабочий стол`) | P7 (Flutter/Gradle на Windows не работают с не-ASCII путями), производительность сборок (синхронизация `target/`, `build/`) | Перенести репозиторий целиком (вместе с `.git`) в `C:\dev\microinvest-edu` до начала P7 — решение за владельцем | OPEN |
 | B-03 | Android SDK/эмулятор не установлены | P7 | Установлены без GUI через `sdkmanager`, лицензии приняты, AVD создан | CLOSED |
 | B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
@@ -101,10 +101,11 @@
 **Демонстрация:** `powershell -File scripts/local-pg.ps1 reset-db` → `assert_seed: OK`, `assert_constraints: OK`.
 **Коммиты:** `afdedd4` P1.1 миграция; `c8adbc4` P1.2 seed и job; `4e7b175` P1.3 OpenAPI; `988451e` P1.4 контракт Rust и fixtures; P1.5 решения в ARCHITECTURE + отчёт; тег `p1-done`.
 **Остаточные дефекты/риски:** `docker compose run db-migrate` не запускался (B-01); соответствие примеров схемам будет проверено контрактным тестом Go (P3); теги образов `migrate/migrate:v4.18.3`, `postgres:16.15-alpine` проверятся при первом `docker compose build`.
+**Дополнение (2026-11-11, после закрытия B-01):** `docker compose run --rm db-migrate` ×2 → 0, `assert_seed: OK`; теги базовых образов проверены сборкой.
 **Следующий этап:** P2
 
 ### Этап P2 — Rust Calculation Service
-**Статус:** PARTIAL (весь код и тесты — PASS; Docker-часть НЕ ЗАПУСКАЛАСЬ из-за B-01)
+**Статус:** PASS (Docker-часть выполнена после закрытия B-01)
 **Реализовано:** `services/calculation-rust/`: `src/{error,validation,model,forecast,api,lib,main}.rs`, `tests/{golden,properties,http_api}.rs`, `Dockerfile`, `rust-toolchain.toml`; сервис `calculation-rust` в `compose.yaml` (без `ports`, без `env_file`).
 **Архитектурные изменения:** нет.
 **Команды проверки:**
@@ -112,10 +113,10 @@
 - `cargo clippy --all-targets -- -D warnings` → 0
 - `cargo test --all` → 0; 35 тестов: 17 unit, 4 golden (11 valid + out_of_range + 22 invalid + матрица 180 граничных комбинаций), 3 property (по 200 случаев), 11 HTTP
 - `cargo build --release` → 0; живой запуск на 127.0.0.1:18081: `POST /internal/v1/calculate` (golden 3) → 200, `estimated_final_value` "201.00", 2 точки; `initial_amount: 12.5` → 422; `--healthcheck` → 0 при работающем сервере, 1 после остановки; JSON-логи без тела запроса
-- `docker compose build calculation-rust`, healthcheck в контейнере, graceful shutdown по SIGTERM → НЕ ЗАПУСКАЛОСЬ (B-01)
+- `docker compose build db-migrate calculation-rust` → 0; контейнер `healthy`; `POST /internal/v1/calculate` из сети Compose → 200; порт не опубликован; `User=nonroot`, read-only rootfs, в env нет секретов; `docker compose stop` (SIGTERM) → exit 0, «stopped gracefully»; `docker compose run --rm db-migrate` ×2 → 0 (см. TEST_REPORT)
 **Демонстрация:** `cd services/calculation-rust && cargo test --all`.
 **Коммиты:** `dc1efe1` P2.1 каркас; `04f4aeb` P2.2 DTO/валидация; `027a98b` P2.3 прогноз + golden; `b4f0746` P2.4 HTTP API; `61ac6b6` P2.5 Docker/compose; отчёт.
-**Остаточные дефекты/риски:** теги `rust:1.99.1-slim-bookworm` и `gcr.io/distroless/cc-debian12:nonroot` не проверены сборкой; graceful shutdown на Windows не проверяется (`Stop-Process` — жёсткое завершение) — проверка в контейнере после B-01.
+**Остаточные дефекты/риски:** нет.
 **Следующий этап:** P3
 
 ## Журнал применения ИИ
