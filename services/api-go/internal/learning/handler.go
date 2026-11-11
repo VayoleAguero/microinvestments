@@ -2,7 +2,10 @@ package learning
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+
+	"github.com/google/uuid"
 
 	"microinvest/api/internal/apperr"
 	"microinvest/api/internal/httpx"
@@ -12,10 +15,11 @@ import (
 // Handler — HTTP-обработчики /api/v1/learning/*.
 type Handler struct {
 	repo *Repository
+	svc  *Service
 }
 
 // NewHandler создаёт обработчик.
-func NewHandler(repo *Repository) *Handler { return &Handler{repo: repo} }
+func NewHandler(repo *Repository, svc *Service) *Handler { return &Handler{repo: repo, svc: svc} }
 
 // ListModules — GET /api/v1/learning/modules.
 func (h *Handler) ListModules(w http.ResponseWriter, r *http.Request) {
@@ -59,4 +63,113 @@ func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+type attemptRequest struct {
+	Answers *[]struct {
+		QuestionID *string `json:"question_id"`
+		OptionID   *string `json:"option_id"`
+	} `json:"answers"`
+}
+
+type earnedResponse struct {
+	Code        string `json:"code"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	EarnedAt    string `json:"earned_at"`
+}
+
+type attemptResponse struct {
+	AttemptID       string           `json:"attempt_id"`
+	ModuleID        string           `json:"module_id"`
+	Score           int              `json:"score"`
+	Total           int              `json:"total"`
+	Passed          bool             `json:"passed"`
+	CreatedAt       string           `json:"created_at"`
+	NewAchievements []earnedResponse `json:"new_achievements"`
+}
+
+// CreateAttempt — POST /api/v1/learning/modules/{id}/attempts (идемпотентно по Idempotency-Key).
+// Новая попытка → 201; повтор с тем же ключом и ответами → 200 с прежним результатом; иначе 409.
+func (h *Handler) CreateAttempt(w http.ResponseWriter, r *http.Request) {
+	uid, err := httpx.AuthUserID(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	key, err := httpx.IdempotencyKey(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	moduleID, err := httpx.PathUUID(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req attemptRequest
+	if err := httpx.DecodeStrict(w, r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	answers, err := req.parse()
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	res, err := h.svc.Submit(r.Context(), uid, moduleID, key, answers)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if res.Created {
+		status = http.StatusCreated
+	}
+	httpx.WriteJSON(w, status, toAttemptResponse(res))
+}
+
+func (req attemptRequest) parse() ([]Answer, error) {
+	if req.Answers == nil || len(*req.Answers) == 0 {
+		return nil, apperr.ValidationMsg("answers", "Ответьте на все вопросы теста")
+	}
+	if len(*req.Answers) > MaxAnswers {
+		return nil, apperr.ValidationMsg("answers", "Слишком много ответов")
+	}
+	out := make([]Answer, 0, len(*req.Answers))
+	for i, a := range *req.Answers {
+		q, err := parseUUID(a.QuestionID)
+		if err != nil {
+			return nil, apperr.Validation(fmt.Sprintf("answers[%d].question_id", i))
+		}
+		o, err := parseUUID(a.OptionID)
+		if err != nil {
+			return nil, apperr.Validation(fmt.Sprintf("answers[%d].option_id", i))
+		}
+		out = append(out, Answer{QuestionID: q, OptionID: o})
+	}
+	return out, nil
+}
+
+func parseUUID(s *string) (uuid.UUID, error) {
+	if s == nil || len(*s) != 36 {
+		return uuid.Nil, errors.New("invalid uuid")
+	}
+	return uuid.Parse(*s)
+}
+
+func toAttemptResponse(res AttemptResult) attemptResponse {
+	earned := make([]earnedResponse, 0, len(res.NewAchievements))
+	for _, a := range res.NewAchievements {
+		earned = append(earned, earnedResponse{Code: a.Code, Title: a.Title, Description: a.Description, EarnedAt: httpx.Timestamp(a.EarnedAt)})
+	}
+	return attemptResponse{
+		AttemptID:       res.AttemptID.String(),
+		ModuleID:        res.ModuleID.String(),
+		Score:           res.Score,
+		Total:           res.Total,
+		Passed:          res.Passed,
+		CreatedAt:       httpx.Timestamp(res.CreatedAt),
+		NewAchievements: earned,
+	}
 }

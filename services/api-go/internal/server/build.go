@@ -37,6 +37,7 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 
 	userRepo := repository.NewUsers(db)
 	goalRepo := goals.NewRepository(db)
+	learningRepo := learning.NewRepository(db)
 	// Расчётный сервис используется только маршрутом прогнозов (§8.4).
 	calc := calculation.NewClient(cfg.CalculationURL)
 	return Deps{
@@ -50,6 +51,6 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),
 		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
 		Projections:  projections.NewHandler(projections.NewService(calc, goalRepo)),
-		Learning:     learning.NewHandler(learning.NewRepository(db)),
+		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, nil, cfg.PassPercent)),
 	}, nil
 }

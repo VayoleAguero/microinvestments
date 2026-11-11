@@ -72,6 +72,7 @@ func NewHandler(d Deps) http.Handler {
 	if d.Learning != nil && private != nil {
 		private("GET /api/v1/learning/modules", d.Learning.ListModules)
 		private("GET /api/v1/learning/modules/{id}", d.Learning.GetModule)
+		private("POST /api/v1/learning/modules/{id}/attempts", d.Learning.CreateAttempt)
 	}
 
 	// Всё неизвестное — 404 в едином формате ошибок.
