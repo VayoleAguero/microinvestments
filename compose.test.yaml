@@ -6,7 +6,8 @@
 #     go test -tags=integration ./...      (в services/api-go)
 # Учётные данные ниже — только для одноразовой локальной БД, не секрет.
 # Порты опубликованы только на 127.0.0.1 и только в тестовом стенде; в production-like
-# compose.yaml Rust наружу не публикуется. В P8 сюда добавляется api-go для e2e.
+# compose.yaml Rust наружу не публикуется. api-go (18080) — для e2e и smoke (P8):
+#   docker compose -p microinvest-test -f compose.test.yaml up -d --build --wait
 name: microinvest-test
 
 services:
@@ -48,6 +49,40 @@ services:
       - no-new-privileges:true
     healthcheck:
       test: ["CMD", "/app/calculation-rust", "--healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Go API для e2e/smoke (P8): те же образы, одноразовая БД, малый лимит входов.
+  api-go:
+    build: ./services/api-go
+    environment:
+      APP_ENV: test
+      API_ADDR: :8080
+      DATABASE_URL: postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable
+      JWT_SECRET: e2e_only_secret_32_bytes_minimum__
+      JWT_ISSUER: microinvest-edu
+      JWT_AUDIENCE: microinvest-mobile
+      JWT_TTL: 15m
+      CALCULATION_URL: http://calculation-rust:8081
+      PASS_PERCENT: "60"
+      RATE_LIMIT_AUTH_PER_MIN: "5"
+      ARGON2_MEMORY_KIB: "19456"
+      ARGON2_TIME: "2"
+      ARGON2_THREADS: "1"
+      LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      calculation-rust:
+        condition: service_started
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/api", "healthcheck"]
       interval: 3s
       timeout: 3s
       retries: 20

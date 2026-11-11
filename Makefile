@@ -1,0 +1,54 @@
+# MicroInvest Edu — основные проверки. На Windows запускать из Git Bash (нужны bash, jq, docker).
+# Go-тесты выполняются в контейнере golang (см. R-02: Smart App Control блокирует *.test.exe).
+
+COMPOSE_TEST := docker compose -p microinvest-test -f compose.test.yaml
+GO_IMAGE     := golang:1.27.3
+GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_default \
+	-v "$(CURDIR):/repo" -v microinvest-gomod:/go/pkg/mod -v microinvest-gocache:/root/.cache/go-build \
+	-e CGO_ENABLED=1 \
+	-e TEST_DATABASE_URL=postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable \
+	-e TEST_CALCULATION_URL=http://calculation-rust:8081
+
+.PHONY: lint test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
+	verify-no-secrets reset-test-db test-stand
+
+lint:
+	cd services/api-go && test -z "$$(gofmt -l .)" && go vet ./...
+	cd services/calculation-rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+	cd mobile && dart format --output=none --set-exit-if-changed lib test integration_test test_driver && flutter analyze
+
+test: test-go test-rust test-flutter
+
+test-go:
+	$(GO_RUN) -w /repo/services/api-go $(GO_IMAGE) go test -race -count=1 ./...
+
+test-rust:
+	cd services/calculation-rust && cargo test
+
+test-flutter:
+	cd mobile && flutter test
+
+# Одноразовый стенд: postgres на tmpfs + миграции + Rust + Go API (127.0.0.1:18080).
+test-stand:
+	$(COMPOSE_TEST) up -d --build --wait postgres calculation-rust api-go
+
+test-integration: test-stand
+	$(GO_RUN) -w /repo/services/api-go $(GO_IMAGE) go test -tags=integration -race -count=1 ./...
+
+# Чёрный ящик по HTTP. Тесты останавливают/приостанавливают calculation-rust через docker,
+# поэтому e2e запускаются на хосте (нужен Go); при блокировке *.test.exe — см. README.
+test-e2e: test-stand
+	cd tests/e2e && E2E_BASE_URL=http://127.0.0.1:18080 COMPOSE_PROJECT=microinvest-test \
+		go test -tags=e2e -count=1 -v ./...
+
+smoke:
+	bash scripts/smoke.sh
+
+acceptance:
+	bash scripts/acceptance.sh
+
+verify-no-secrets:
+	bash scripts/verify-no-secrets.sh
+
+reset-test-db:
+	bash scripts/reset-test-db.sh
