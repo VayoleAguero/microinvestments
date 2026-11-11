@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Только debug: HTTP разрешён лишь для адресов локальной разработки
+         (network_security_config_debug.xml). В main/release cleartext запрещён. -->
+    <application android:networkSecurityConfig="@xml/network_security_config_debug"/>
 </manifest>
