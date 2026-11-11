@@ -52,6 +52,10 @@
 | Порядок проверок POST взноса: токен (401) → `Idempotency-Key` (422) → UUID портфеля (422) → тело (400/413/422) → владение (404) → идемпотентность (200/409). Владение проверяется до сравнения ключа, поэтому чужой портфель всегда 404 | реализовано (P4) | `internal/transactions/handler.go` |
 | Деньги в Go — `money.Kopecks` (`int64` копеек); в SQL передаются строкой с `::numeric`, читаются `::text`; агрегаты — `numeric(16,2)` | реализовано (P4) | `internal/money` |
 | Время в ответах API — UTC, RFC 3339 с точностью до секунды; порядок в списках задаётся БД (`created_at` с микросекундами, затем `id`) | реализовано (P3–P4) | `httpx.Timestamp` |
+| Go → Rust: Go сначала сам валидирует и нормализует вход (`"6"` → `"6.0000"`, `"100"` → `"100.00"`) и отправляет только 4 канонических поля; ответ проверяется строго (`verify.go`): эхо = отправленному, `months+1` точек по порядку, MoneyOut, точка 0 = P0, независимая сверка `S_m = P0 + m·C` в копейках, итог = последней точке, инвариант нулевой ставки | реализовано (P5) | `internal/calculation/{client,verify}.go` |
+| Маппинг отказов Rust: 422 → 422 (код и поле Rust, сообщение Go); тайм-аут/refused/DNS/5xx → 503; прочие коды, битый или неконтрактный ответ, > 512 KiB → 502 + лог `calculation_contract_violation`; повторов нет; бюджет 2 s (dial 500 ms) | реализовано (P5) | `internal/projections/service.go` |
+| `/readyz`: `components.calculation` информационно (GET `/healthz` Rust, 300 ms); статус — только по PostgreSQL. `api-go` в Compose зависит от Rust через `service_started` | реализовано (P5) | `compose.yaml`, `internal/server/build.go` |
+| Тестовый стенд публикует Rust на `127.0.0.1:18081` (только `compose.test.yaml`) для golden end-to-end; в `compose.yaml` порт Rust не публикуется | реализовано (P5) | `compose.test.yaml` |
 | `offset` ограничен 1 000 000 (защита от дорогих OFFSET); больше — 422 | реализовано (P4) | `httpx.ParsePage` |
 | Чужой ресурс → 404; невалидный UUID в path → 422 | контракт (P1) | `info.description` OpenAPI |
 | Синтаксически битый JSON → 400; типы/диапазоны/лишние поля/заголовки → 422 | контракт (P1) | OpenAPI Go и Rust |

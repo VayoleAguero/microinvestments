@@ -11,7 +11,7 @@
 | P2 | Rust Calculation Service | PASS | 2026-11-11 | `p2-done` | — |
 | P3 | Go skeleton + auth | PASS | 2026-11-11 | `p3-done` | — |
 | P4 | Goals, portfolio, transactions | PASS | 2026-11-11 | `p4-done` | — |
-| P5 | Go ↔ Rust | NOT STARTED | | | |
+| P5 | Go ↔ Rust | PASS | 2026-11-11 | `p5-done` | — |
 | P6 | Learning + achievements | NOT STARTED | | | |
 | P7 | Flutter | NOT STARTED | | | — (B-02, B-03 закрыты) |
 | P8 | E2E, безопасность | NOT STARTED | | | |
@@ -139,6 +139,16 @@
 **Остаточные дефекты/риски:** время в ответах — с точностью до секунды (порядок списков задаёт БД, это не влияет на корректность); агрегат `total_contributed` может превысить 12 целых цифр формата `MoneyOut` лишь после ~10⁶ максимальных взносов — допускается `ParseTotal`, контракт не расширялся (низкая); полный контрактный тест ответов по JSON-схемам — P8.
 **Следующий этап:** P5
 
+### Этап P5 — Интеграция Go ↔ Rust
+**Статус:** PASS
+**Реализовано:** `services/api-go/internal/calculation/{client,errors,rate,verify}.go` (собственный `http.Transport`, бюджет 2 s, dial 500 ms, ≤ 512 KiB, без повторов, `X-Request-ID`, `Healthy` 300 ms; `ErrUnavailable`/`ErrBadGateway`/`*ValidationError`; строгая проверка контракта ответа с независимой сверкой сумм); `internal/projections/{service,handler}.go` — `POST /api/v1/projections` (валидация до Rust, владение `goal_id`, disclaimer); `/readyz` — `components.calculation`; `compose.yaml` — `CALCULATION_URL`, `depends_on: calculation-rust: service_started`; `compose.test.yaml` — живой Rust на `127.0.0.1:18081`; `testutil.CalculationURL`; `money.ParseOut`; README — запуск integration с Rust.
+**Архитектурные изменения:** нет (граница ADR-001 прежняя). Решения о нормализации, проверке ответа, маппинге 422/502/503 и readiness — в `docs/ARCHITECTURE.md` §4.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P5: `gofmt -l` пусто; `go vet` (+integration) → 0; `go test ./...` → 0 (60); integration + `-race` в `golang:1.27.3` → 0 (97, 0 SKIP; golden end-to-end 11/11 + OUT_OF_RANGE + 22 invalid); Compose: прогноз 200 за 5–32 ms; `stop` → 503 за ~0.52 s; `pause` → 503 за ~2.01 s; goals/transactions/readyz работают; env Rust без секретов, порт не опубликован.
+**Демонстрация:** `docker compose up --build -d --wait`; `POST /api/v1/projections` с `{"initial_amount":"1500.00","periodic_contribution":"3000.00","months":36,"annual_rate_percent":"6.0000"}` → 200, 37 точек, `estimated_final_value` "119803.34"; `docker compose pause calculation-rust` → тот же запрос 503 через ~2 s, `POST …/transactions` → 201; `docker compose unpause calculation-rust`.
+**Коммиты:** `9de8ef9` P5.1 клиент; `bbffc31` P5.2 проверка контракта; `5cf2606` P5.3 маршрут; `8d916ac` P5.4 compose; `59d686c` P5.5 golden и отказ; отчёт этапа; тег `p5-done`.
+**Остаточные дефекты/риски:** на Windows Smart App Control эпизодически блокирует `*.test.exe` (окружение; обход — повтор или контейнер `golang:1.27.3`, описано в README); `goal_id: null` трактуется как отсутствие поля (низкая); замеры времени — единичные curl, нагрузочные p50/p95 — P9.
+**Следующий этап:** P6
+
 ## Журнал применения ИИ
 
 | Дата | Инструмент / модель | Этап | Что сделано | Проверка человеком |
@@ -148,3 +158,4 @@
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P2 | Docker-проверки после закрытия B-01 (сборка, healthcheck, SIGTERM, миграции в Compose) | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P3 | Go API: конфиг, HTTP-слой, PostgreSQL, Argon2id, JWT, register/login/me, rate limit, Docker, тесты | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P4 | Перенос репозитория из OneDrive (B-02); деньги в копейках, цели, портфели, история, идемпотентный взнос, тесты изоляции и конкурентности | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P5 | Клиент Rust с бюджетом 2 s и проверкой контракта, `POST /projections`, Compose, golden end-to-end, тесты и замеры отказа Rust | требуется |

@@ -94,6 +94,24 @@
 | `psql … select count(*) from virtual_transactions where idempotency_key = K` | 0 | 1 |
 | `docker compose logs api-go` → поиск `Bearer`, `eyJ`, пароля | 1 | 0 совпадений |
 
+## P5 — интеграция Go ↔ Rust (2026-11-11)
+
+| Команда (в `services/api-go`, если не указано иное) | Exit | Результат |
+|---|---|---|
+| `gofmt -l .` | 0 | пусто |
+| `go vet ./...` / `go vet -tags=integration ./...` | 0 / 0 | — |
+| `go test -count=1 ./...` | 0 | 60 тестов (+21 к P4): `calculation` — клиент на `httptest` (OK; медленный ответ и медленное тело → `ErrUnavailable` за ~2 s; refused; DNS `.invalid`; 500/502/503; 422 `OUT_OF_RANGE`/`VALIDATION_ERROR`+field; 422 с чужим кодом и 400/404/413/201/204 → `ErrBadGateway`; ровно 1 вызов без повторов; health 300 ms; `Rate`), `verify` — 21 мутация ответа + сырые тела (битый/хвостовой JSON, массив, пусто, 1 MiB, `text/plain`) + горизонт 600 мес.; `projections` — нормализация, Rust не вызывается на невалидном входе, владение `goal_id`, маппинг ошибок, golden Go-side (11 valid + 1 out_of_range проходят, P0+n·C в копейках = fixture, 22 invalid → 422 с ожидаемым полем) |
+| `go test -tags=integration -count=1 ./...` на Windows | 1 | `fork/exec …\goals.test.exe: An Application Control policy has blocked this file` — Smart App Control заблокировал свежесобранный тестовый бинарник (окружение, от прогона к прогону блокируются разные пакеты; все запущенные тесты прошли). Полный прогон — в контейнере ↓ |
+| `docker run --network microinvest-test_default -v <repo>:/repo -w /repo/services/api-go -e CGO_ENABLED=1 -e TEST_DATABASE_URL=…@postgres:5432/… -e TEST_CALCULATION_URL=http://calculation-rust:8081 golang:1.27.3 go test -tags=integration -race -count=1 -v ./...` | 0 | 97 тестов, 0 FAIL, 0 SKIP, гонок нет. Golden end-to-end через живой Rust: все 11 valid совпали с fixture полностью (эхо, итог, каждая точка), `o1` → 422 `OUT_OF_RANGE`, 22 invalid → 422 с полем; ответы детерминированы; refused → 503 за 1.5 ms; зависание Rust → 503 за 2.002 s, пока висит — me/goals/portfolios/transactions 2xx, `readyz` 200 c `calculation: down`; фейковый Rust: 502 на битый JSON/лишнюю точку/413, 503 на 500, тексты Rust клиенту не передаются, в теле к Rust нет PII и токена |
+| `docker compose config -q`; `docker compose up --build -d --wait` | 0 / 0 | все сервисы healthy; `readyz` → `{"calculation":"up","postgres":"up"}` |
+| `docker inspect <calculation-rust> .Config.Env` | 0 | `RUST_LOG`, `CALC_BIND_ADDR`, `PATH`, `SSL_CERT_FILE` — нет `DATABASE_URL`, `JWT_SECRET`, `POSTGRES_*`; `User=nonroot`, `ReadonlyRootfs=true`; `docker port` — пусто |
+| `curl -w '%{http_code} %{time_total}'` `POST /api/v1/projections` (1500.00 / 3000.00 / 36 / 6.0000), ×5 | 0 | 200 за 0.032 / 0.022 / 0.005 / 0.012 / 0.022 s; `estimated_final_value` "119803.34", `total_contributed` "109500.00", 37 точек, disclaimer |
+| `docker compose stop calculation-rust` → прогноз ×3 | 0 | 503 `CALCULATION_UNAVAILABLE` за 0.516 / 0.525 / 0.519 s; `GET /goals` 200, `POST …/transactions` 201, `readyz` 200 (`calculation: down`) |
+| `docker compose start calculation-rust` → прогноз | 0 | 200 за 0.023 s |
+| `docker compose pause calculation-rust` (TCP принимается, ответа нет) → прогноз ×3 | 0 | 503 за 2.005 / 2.010 / 2.018 s; goals 200, transactions 201, `readyz` 200 (`calculation: down`) |
+| `docker compose unpause calculation-rust` → прогноз | 0 | 200 за 0.021 s; контейнер снова healthy |
+| `grep -rln calculation internal/{transactions,goals,portfolios}` | 1 | пусто (`internal/learning` появится в P6) |
+
 ## Детали P1
 
 Проверенные ограничения (`assert_constraints.sql`): канонический email, уникальность email, только Argon2id-хэши, `period_months` 0/601, пустой `title`, `target_amount < 1.00`, `contribution_amount = 0`, валюта ≠ RUB, сумма взноса 0 и > 1 000 000.00, `operation_type` ≠ CONTRIBUTION, взнос в чужой портфель (составной FK), повтор `idempotency_key`, `request_hash` не hex, второй верный вариант, ответ вариантом другого вопроса, `score > total`, дубль достижения, неизвестный код достижения, не-демо инструмент, отрицательные `units`.

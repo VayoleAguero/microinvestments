@@ -25,6 +25,19 @@ import (
 // EnvTestDatabaseURL — DSN одноразовой БД с применёнными миграциями (compose.test.yaml).
 const EnvTestDatabaseURL = "TEST_DATABASE_URL"
 
+// EnvTestCalculationURL — адрес живого Rust Calculation Service (compose.test.yaml, 127.0.0.1:18081).
+const EnvTestCalculationURL = "TEST_CALCULATION_URL"
+
+// CalculationURL возвращает адрес живого Rust или пропускает тест с явным сообщением.
+func CalculationURL(t testing.TB) string {
+	t.Helper()
+	u := os.Getenv(EnvTestCalculationURL)
+	if u == "" {
+		t.Skipf("НЕ ЗАПУСКАЛОСЬ: %s не задан (поднимите calculation-rust из compose.test.yaml)", EnvTestCalculationURL)
+	}
+	return u
+}
+
 // TestDB открывает одноразовую БД или пропускает тест с явным сообщением.
 func TestDB(t testing.TB) *sql.DB {
 	t.Helper()

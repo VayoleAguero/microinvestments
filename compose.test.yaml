@@ -1,10 +1,12 @@
 # Одноразовый тестовый стенд: отдельный проект, БД на tmpfs (исчезает при down).
-#   docker compose -p microinvest-test -f compose.test.yaml up -d --wait postgres
+#   docker compose -p microinvest-test -f compose.test.yaml up -d --wait postgres calculation-rust
 #   docker compose -p microinvest-test -f compose.test.yaml run --rm db-migrate
 #   TEST_DATABASE_URL=postgres://test:test_only_pw@127.0.0.1:15432/microinvest_test?sslmode=disable \
+#   TEST_CALCULATION_URL=http://127.0.0.1:18081 \
 #     go test -tags=integration ./...      (в services/api-go)
 # Учётные данные ниже — только для одноразовой локальной БД, не секрет.
-# В P8 сюда добавляются api-go и calculation-rust для e2e.
+# Порты опубликованы только на 127.0.0.1 и только в тестовом стенде; в production-like
+# compose.yaml Rust наружу не публикуется. В P8 сюда добавляется api-go для e2e.
 name: microinvest-test
 
 services:
@@ -32,3 +34,20 @@ services:
     environment:
       DATABASE_URL: postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable
     restart: "no"
+
+  # Живой Rust для golden end-to-end тестов Go (P5): тот же образ, что и в compose.yaml.
+  calculation-rust:
+    build: ./services/calculation-rust
+    environment:
+      CALC_BIND_ADDR: 0.0.0.0:8081
+      RUST_LOG: warn
+    ports:
+      - "127.0.0.1:18081:8081"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/calculation-rust", "--healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

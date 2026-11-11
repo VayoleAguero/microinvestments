@@ -61,7 +61,7 @@ make ps                     # все сервисы healthy
 make smoke                  # проверка ключевого сценария
 ```
 
-### Что уже работает (после P4)
+### Что уже работает (после P5)
 
 ```bash
 cp .env.example .env                     # заменить JWT_SECRET (openssl rand -base64 48) и пароль БД
@@ -84,6 +84,13 @@ curl -s -H "Authorization: Bearer <token>" -H "Idempotency-Key: $KEY" -H 'Conten
   -d '{"amount":"1500.00","operation_type":"CONTRIBUTION"}' \
   localhost:8080/api/v1/portfolios/<pid>/transactions -w '\n%{http_code}\n'    # 201, затем 200
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/portfolios/<pid>/transactions
+
+# учебный прогноз через Rust (Go — единственная точка входа; Rust наружу не опубликован)
+curl -s -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"initial_amount":"1500.00","periodic_contribution":"3000.00","months":36,"annual_rate_percent":"6.0000"}' \
+  localhost:8080/api/v1/projections                        # 200, 37 точек
+docker compose pause calculation-rust                      # прогноз → 503 через ~2 s, взносы/цели работают
+docker compose unpause calculation-rust
 ```
 
 Выход из аккаунта выполняется на клиенте (удаление токена); выданный токен действует до `exp` (15 минут) — см. [`docs/SECURITY.md`](docs/SECURITY.md).
@@ -94,15 +101,16 @@ curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/portfolios/<pid
 cd services/api-go
 gofmt -l . && go vet ./... && go test ./...                       # unit
 
-# integration — одноразовая БД на tmpfs (порт 127.0.0.1:15432)
-docker compose -p microinvest-test -f compose.test.yaml up -d --wait postgres
+# integration — одноразовая БД на tmpfs (127.0.0.1:15432) и живой Rust (127.0.0.1:18081)
+docker compose -p microinvest-test -f compose.test.yaml up -d --build --wait postgres calculation-rust
 docker compose -p microinvest-test -f compose.test.yaml run --rm db-migrate
 TEST_DATABASE_URL='postgres://test:test_only_pw@127.0.0.1:15432/microinvest_test?sslmode=disable' \
+TEST_CALCULATION_URL=http://127.0.0.1:18081 \
   go test -tags=integration -count=1 ./...
 docker compose -p microinvest-test -f compose.test.yaml down -v
 ```
 
-Без `TEST_DATABASE_URL` integration-тесты пропускаются с сообщением «НЕ ЗАПУСКАЛОСЬ». `-race` требует cgo: на Windows без gcc запускайте в контейнере `golang:1.27.3` (см. `docs/TEST_REPORT.md`, P3).
+Без `TEST_DATABASE_URL` integration-тесты пропускаются с сообщением «НЕ ЗАПУСКАЛОСЬ»; без `TEST_CALCULATION_URL` — только golden end-to-end с живым Rust (отказы Rust проверяются на фейковых серверах всегда). `-race` требует cgo: на Windows без gcc запускайте в контейнере `golang:1.27.3`, смонтировав корень репозитория (golden-fixture лежит в `contracts/`), — команда в `docs/TEST_REPORT.md` (P5). Если Windows Smart App Control блокирует `*.test.exe` («An Application Control policy has blocked this file»), повторите запуск или используйте тот же контейнер.
 
 ## Правила разработки
 
