@@ -92,6 +92,19 @@ func TestContributionLimits(t *testing.T) {
 	}
 }
 
+func TestParseTotal(t *testing.T) {
+	for in, want := range map[string]Kopecks{"0.00": 0, "4500.00": 450000, "99999999999999.99": 9_999_999_999_999_999} {
+		if got, err := ParseTotal(in); err != nil || got != want {
+			t.Errorf("ParseTotal(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"0", "1.5", "", "-1.00", "100000000000000.00", "01.00"} {
+		if _, err := ParseTotal(in); !errors.Is(err, ErrFormat) {
+			t.Errorf("ParseTotal(%q): want ErrFormat, got %v", in, err)
+		}
+	}
+}
+
 func TestAddOverflow(t *testing.T) {
 	if s, err := Add(100, 250); err != nil || s != 350 {
 		t.Fatalf("Add = %d, %v", s, err)
