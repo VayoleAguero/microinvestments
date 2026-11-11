@@ -126,3 +126,34 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver
       - run: flutter analyze
       - run: flutter test
+
+  docker-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: .env из .env.example (CI-значения, не секреты)
+        run: cp .env.example .env
+      - run: docker compose build
+
+  integration:
+    runs-on: ubuntu-24.04
+    needs: [docker-build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tests/e2e/go.mod
+      - name: тестовый стенд (Go API на 127.0.0.1:18080)
+        run: make test-stand
+      - run: make smoke
+      - run: make acceptance
+      - run: make test-e2e
+      - run: make verify-no-secrets
+      - name: логи стенда при падении
+        if: failure()
+        run: docker compose -p microinvest-test -f compose.test.yaml logs --no-color > stand.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: integration-logs
+          path: stand.log
