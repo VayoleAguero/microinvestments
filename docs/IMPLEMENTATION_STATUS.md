@@ -13,12 +13,12 @@
 | P4 | Goals, portfolio, transactions | PASS | 2026-11-11 | `p4-done` | — |
 | P5 | Go ↔ Rust | PASS | 2026-11-11 | `p5-done` | — |
 | P6 | Learning + achievements | PASS | 2026-11-11 | `p6-done` | — |
-| P7 | Flutter | NOT STARTED | | | — (B-02, B-03 закрыты) |
+| P7 | Flutter | IN PROGRESS | | | B-05 (место на диске для эмулятора) |
 | P8 | E2E, безопасность | NOT STARTED | | | |
 | P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
 | P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
 
-**Текущий этап:** P7 — первый этап не в PASS. Его зависимости P3–P6 в PASS, блокеры B-02 и B-03 закрыты. Последний коммит — `6695339` (`P6: отчёт этапа`, тег `p6-done`), `git status` чист. Сверено с `git log` и `git tag` 2026-11-11.
+**Текущий этап:** P7 — IN PROGRESS: P7.1–P7.12 закоммичены, P7.13 (интеграционный тест) написан, но НЕ ЗАПУСКАЛСЯ — блокер B-05 (нет места на диске для эмулятора). Сверено с `git log` 2026-11-11.
 
 ## Окружение
 
@@ -77,6 +77,7 @@
 | B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
 | R-01 | Репозиторий только локальный, удалённого нет (`git remote -v` пусто, проверено 2026-11-11) → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
 | R-02 | Windows Smart App Control время от времени блокирует только что собранные `*.test.exe` («An Application Control policy has blocked this file»); от прогона к прогону блокируются разные пакеты. Кроме того, `-race` на Windows без gcc не работает | P3–P9 (локальные `go test`) | Полные прогоны Go-тестов — в контейнере `golang:1.27.3` в сети `microinvest-test_default` (команда в `docs/TEST_REPORT.md` → P5/P6, описание в README); локально — повторный запуск | MITIGATED |
+| B-05 | На диске C: свободно 3,2 ГБ (238 ГБ, занято 99 %). Эмулятор отказывается стартовать: «FATAL | Not enough space to create userdata partition. Available: 3181.28 MB …, need 12288.00 MB» (AVD `microinvest_api35`, раздел данных 10G) | P7.13 (интеграционный тест на эмуляторе, скриншоты), DoD P7 «сценарий на эмуляторе» | Освободить на C: ≥ 13 ГБ (или ≥ 5 ГБ и запускать с `-partition-size 2048`) — что удалять, решает владелец; затем: `emulator -avd microinvest_api35 -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect` → `cd mobile && flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080`. Запуск на Windows desktop не годится: нет `windows/` и R-02 (Smart App Control) | OPEN |
 
 ## Отчёты этапов
 

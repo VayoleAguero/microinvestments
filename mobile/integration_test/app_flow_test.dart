@@ -1,0 +1,201 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:microinvest_edu/core/storage/token_storage.dart';
+import 'package:microinvest_edu/main.dart' as app;
+
+import 'fixtures/learning_answers.dart';
+
+/// Полный сценарий P7 против запущенного Compose (реальный Go API + Rust + PostgreSQL):
+/// регистрация → главная (0,00 ₽) → цель → взнос 1 500,00 → история → прогноз →
+/// 3 урока → 2 достижения.
+///
+///   flutter test integration_test/app_flow_test.dart -d emulator-5554 \
+///     --dart-define=API_BASE_URL=http://10.0.2.2:8080
+///   # со скриншотами в docs/screenshots:
+///   flutter drive --driver=test_driver/integration_test.dart \
+///     --target=integration_test/app_flow_test.dart -d emulator-5554 \
+///     --dart-define=API_BASE_URL=http://10.0.2.2:8080
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const nbsp = ' ';
+
+  testWidgets('регистрация → цель → взнос → прогноз → обучение → достижения', (
+    tester,
+  ) async {
+    var surfaceReady = false;
+    Future<void> shot(String name) async {
+      await tester.pumpAndSettle();
+      if (Platform.isAndroid && !surfaceReady) {
+        await binding.convertFlutterSurfaceToImage();
+        surfaceReady = true;
+        await tester.pumpAndSettle();
+      }
+      await binding.takeScreenshot(name);
+    }
+
+    /// Ждёт появления виджета: ответы реального API приходят не за один кадр.
+    Future<void> waitFor(
+      Finder f, {
+      Duration timeout = const Duration(seconds: 30),
+    }) async {
+      final end = DateTime.now().add(timeout);
+      while (f.evaluate().isEmpty) {
+        if (DateTime.now().isAfter(end)) fail('не дождались: $f');
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> go(String location) async {
+      tester.element(find.byType(Navigator).first).go(location);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapVisible(Finder f) async {
+      await tester.scrollUntilVisible(
+        f,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    String rub(String v) => '$v$nbsp₽';
+
+    // Чистый старт: токен прошлого прогона удаляется из защищённого хранилища.
+    await SecureTokenStorage().delete();
+    await app.main();
+    await waitFor(find.text('Продолжить'));
+    await shot('01_onboarding');
+
+    // 1. Регистрация с уникальным email.
+    final email =
+        'p7-flow-${DateTime.now().millisecondsSinceEpoch}@example.org';
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('email')), email);
+    await tester.enterText(
+      find.byKey(const Key('password')),
+      'Uchebnyi-parol-2026',
+    );
+    await shot('02_register');
+    await tester.tap(find.byKey(const Key('submit')));
+    await waitFor(find.byKey(const Key('total-contributed')));
+
+    // 2. Главный экран нового пользователя: виртуальных средств 0,00 ₽.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('total-contributed')),
+        matching: find.text(rub('0,00')),
+      ),
+      findsOneWidget,
+    );
+    await shot('03_dashboard_empty');
+
+    // 3. Цель.
+    await go('/goals/new');
+    await tester.enterText(find.byKey(const Key('goal-title')), 'Ноутбук');
+    await tester.enterText(find.byKey(const Key('goal-target')), '120000');
+    await tester.enterText(find.byKey(const Key('goal-contribution')), '1500');
+    await tester.enterText(find.byKey(const Key('goal-months')), '12');
+    await shot('04_goal_form');
+    await tapVisible(find.byKey(const Key('goal-save')));
+    await waitFor(find.text('Ноутбук'));
+    await shot('05_goals');
+
+    // 4. Виртуальный взнос 1 500,00 с подтверждением.
+    await go('/portfolio/contribute');
+    await tester.enterText(
+      find.byKey(const Key('contribution-amount')),
+      '1500',
+    );
+    await tester.tap(find.byKey(const Key('contribution-submit')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Добавить виртуальный взнос ${rub('1${nbsp}500,00')}?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('confirm-contribution')));
+    await waitFor(find.byKey(const Key('contribution-success')));
+    expect(
+      find.textContaining('Всего внесено: ${rub('1${nbsp}500,00')}'),
+      findsOneWidget,
+    );
+    await shot('06_contribution_success');
+
+    // 5. История операций.
+    await go('/portfolio/history');
+    await waitFor(find.text('Виртуальный взнос ${rub('1${nbsp}500,00')}'));
+    await shot('07_history');
+
+    // 6. Прогноз (Rust через Go API).
+    await go('/projection');
+    await tester.enterText(find.byKey(const Key('projection-initial')), '1500');
+    await tester.enterText(
+      find.byKey(const Key('projection-periodic')),
+      '1500',
+    );
+    await tester.enterText(find.byKey(const Key('projection-months')), '12');
+    await tester.enterText(find.byKey(const Key('projection-rate')), '6');
+    await tapVisible(find.byKey(const Key('projection-submit')));
+    await waitFor(find.byKey(const Key('projection-final')));
+    expect(find.textContaining('гарантия доходности'), findsWidgets);
+    await shot('08_projection_result');
+
+    // 7. Три урока: правильные ответы — из fixture, а не из API.
+    var n = 0;
+    for (final MapEntry(key: moduleId, value: answers)
+        in learningModules.entries) {
+      n++;
+      await go('/learning/$moduleId');
+      await waitFor(find.byKey(const Key('start-quiz')));
+      if (n == 1) await shot('09_lesson');
+      await tapVisible(find.byKey(const Key('start-quiz')));
+      await waitFor(find.byKey(const Key('submit-quiz')));
+      for (final option in answers.values) {
+        await tapVisible(find.byKey(Key('option-$option')));
+      }
+      if (n == 1) await shot('10_quiz');
+      await tapVisible(find.byKey(const Key('submit-quiz')));
+      await waitFor(find.byKey(const Key('quiz-verdict')));
+      expect(find.text('Тест пройден'), findsOneWidget, reason: 'модуль $n');
+      expect(find.text('Верных ответов: 3 из 3'), findsOneWidget);
+      if (n == 1) {
+        expect(
+          find.byKey(const Key('new-achievement-FIRST_LESSON_PASSED')),
+          findsOneWidget,
+        );
+        await shot('11_quiz_result_first_achievement');
+      }
+      if (n == 3) {
+        expect(
+          find.byKey(const Key('new-achievement-THREE_LESSONS_PASSED')),
+          findsOneWidget,
+        );
+      }
+    }
+
+    // 8. Достижения: оба получены.
+    await go('/achievements');
+    await waitFor(find.byKey(const Key('achievements-count')));
+    expect(find.text('Получено 2 из 2'), findsOneWidget);
+    await shot('12_achievements');
+
+    // 9. Главный экран отражает данные API.
+    await go('/home');
+    await waitFor(find.byKey(const Key('total-contributed')));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('total-contributed')),
+        matching: find.text(rub('1${nbsp}500,00')),
+      ),
+      findsOneWidget,
+    );
+    await shot('13_dashboard_final');
+  });
+}
