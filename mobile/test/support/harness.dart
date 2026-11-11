@@ -39,8 +39,11 @@ Future<void> pumpApp(
   required List<Override> overrides,
   TokenStorage? tokens,
   Size size = const Size(400, 800),
+  double textScale = 1.0,
 }) async {
   await tester.binding.setSurfaceSize(size);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     ProviderScope(

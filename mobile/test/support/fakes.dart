@@ -96,10 +96,12 @@ class SignedIn {
     WidgetTester tester, {
     List<Override> extra = const [],
     Size size = const Size(400, 800),
+    double textScale = 1.0,
   }) => pumpApp(
     tester,
     tokens: tokens,
     size: size,
+    textScale: textScale,
     overrides: [...overrides, ...extra],
   );
 }

@@ -82,6 +82,7 @@ class _ProjectionFormScreenState extends ConsumerState<ProjectionFormScreen> {
               const SizedBox(height: 16),
               if (goals.isNotEmpty) ...[
                 DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   initialValue: _goalId,
                   decoration: const InputDecoration(
                     labelText: 'Заполнить по цели (необязательно)',
@@ -92,7 +93,10 @@ class _ProjectionFormScreenState extends ConsumerState<ProjectionFormScreen> {
                       child: Text('Без цели'),
                     ),
                     for (final g in goals)
-                      DropdownMenuItem(value: g.id, child: Text(g.title)),
+                      DropdownMenuItem(
+                        value: g.id,
+                        child: Text(g.title, overflow: TextOverflow.ellipsis),
+                      ),
                   ],
                   onChanged: loading
                       ? null
