@@ -7,6 +7,7 @@ import 'package:microinvest_edu/core/storage/token_storage.dart';
 import 'package:microinvest_edu/features/goals/data/goals_repository.dart';
 import 'package:microinvest_edu/features/learning/data/learning_repository.dart';
 import 'package:microinvest_edu/features/portfolio/data/portfolio_repository.dart';
+import 'package:microinvest_edu/features/projection/data/projection_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'harness.dart';
@@ -16,6 +17,8 @@ class MockGoalsRepository extends Mock implements GoalsRepository {}
 class MockPortfolioRepository extends Mock implements PortfolioRepository {}
 
 class MockLearningRepository extends Mock implements LearningRepository {}
+
+class MockProjectionRepository extends Mock implements ProjectionRepository {}
 
 const portfolioId = '9f1c2d3e-4b5a-4c6d-8e7f-a0b1c2d3e4f5';
 
@@ -65,6 +68,7 @@ class SignedIn {
   final goals = MockGoalsRepository();
   final portfolios = MockPortfolioRepository();
   final learning = MockLearningRepository();
+  final projections = MockProjectionRepository();
   final tokens = MemoryTokenStorage('valid-token');
 
   /// Подмены репозиториев данных (без auth).
@@ -72,6 +76,7 @@ class SignedIn {
     goalsRepositoryProvider.overrideWithValue(goals),
     portfolioRepositoryProvider.overrideWithValue(portfolios),
     learningRepositoryProvider.overrideWithValue(learning),
+    projectionRepositoryProvider.overrideWithValue(projections),
   ];
 
   List<Override> get overrides => [

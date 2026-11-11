@@ -10,6 +10,8 @@ import '../../features/goals/presentation/goals_list_screen.dart';
 import '../../features/portfolio/presentation/contribute_screen.dart';
 import '../../features/portfolio/presentation/history_screen.dart';
 import '../../features/portfolio/presentation/portfolio_screen.dart';
+import '../../features/projection/presentation/projection_form_screen.dart';
+import '../../features/projection/presentation/projection_result_screen.dart';
 import '../widgets/home_shell.dart';
 
 /// Маршруты приложения (§9.1). Разделы с нижней навигацией — в [ShellRoute],
@@ -41,16 +43,17 @@ final List<RouteBase> appRoutes = [
     path: '/portfolio/contribute',
     builder: (_, _) => const ContributeScreen(),
   ),
+  GoRoute(path: '/projection', builder: (_, _) => const ProjectionFormScreen()),
+  GoRoute(
+    path: '/projection/result',
+    builder: (_, _) => const ProjectionResultScreen(),
+  ),
   GoRoute(path: '/goals/new', builder: (_, _) => const GoalFormScreen()),
   GoRoute(
     path: '/goals/:id',
     builder: (_, s) => GoalFormScreen(id: s.pathParameters['id']),
   ),
-  for (final path in const [
-    '/projection',
-    '/projection/result',
-    '/achievements',
-  ])
+  for (final path in const ['/achievements'])
     GoRoute(path: path, builder: (_, _) => _Pending(path)),
 ];
 
