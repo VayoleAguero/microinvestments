@@ -44,7 +44,7 @@ var errInvalidCredentials = apperr.Unauthenticated("Неверный email ил�
 
 // Register создаёт пользователя и портфель (одна транзакция в репозитории) и выдаёт токен.
 func (s *Service) Register(ctx context.Context, ip, rawEmail, password string) (Result, error) {
-	if err := s.limit(ip, rawEmail); err != nil {
+	if err := s.limit("register", ip, rawEmail); err != nil {
 		return Result{}, err
 	}
 	email, err := NormalizeEmail(rawEmail)
@@ -72,7 +72,7 @@ func (s *Service) Register(ctx context.Context, ip, rawEmail, password string) (
 // Login проверяет пароль. Для несуществующего email и неверного пароля — одинаковый 401
 // и сопоставимое время ответа (проверка против dummy-хэша).
 func (s *Service) Login(ctx context.Context, ip, rawEmail, password string) (Result, error) {
-	if err := s.limit(ip, rawEmail); err != nil {
+	if err := s.limit("login", ip, rawEmail); err != nil {
 		return Result{}, err
 	}
 	email, err := NormalizeEmail(rawEmail)
@@ -109,14 +109,14 @@ func (s *Service) issue(id uuid.UUID, email string) (Result, error) {
 }
 
 // limit учитывает каждую попытку (до валидации и хэширования, чтобы перебор не нагружал CPU).
-func (s *Service) limit(ip, rawEmail string) error {
+func (s *Service) limit(action, ip, rawEmail string) error {
 	if s.perIP != nil {
-		if ok, retry := s.perIP.Allow(ip); !ok {
+		if ok, retry := s.perIP.Allow(action + "|" + ip); !ok {
 			return apperr.RateLimited(retry)
 		}
 	}
 	if s.perKey != nil {
-		key := ip + "|" + strings.ToLower(strings.TrimSpace(rawEmail))
+		key := action + "|" + ip + "|" + strings.ToLower(strings.TrimSpace(rawEmail))
 		if ok, retry := s.perKey.Allow(key); !ok {
 			return apperr.RateLimited(retry)
 		}

@@ -162,7 +162,8 @@ func TestMe(t *testing.T) {
 
 func TestLoginRateLimited(t *testing.T) {
 	s := testutil.NewTestServer(t, func(c *config.Config) { c.AuthRatePerMin = 5 })
-	email := testutil.UniqueEmail()
+	// Регистрация считается в отдельном счётчике и не уменьшает лимит попыток входа.
+	email, _ := testutil.MustRegister(t, s)
 	for i := 1; i <= 5; i++ {
 		if r := s.Do(t, http.MethodPost, loginPath, "", creds(email, "Wrong_password_1")); r.Status != 401 {
 			t.Fatalf("attempt %d: %d", i, r.Status)
