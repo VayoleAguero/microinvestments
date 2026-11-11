@@ -110,7 +110,25 @@
 | `docker compose start calculation-rust` → прогноз | 0 | 200 за 0.023 s |
 | `docker compose pause calculation-rust` (TCP принимается, ответа нет) → прогноз ×3 | 0 | 503 за 2.005 / 2.010 / 2.018 s; goals 200, transactions 201, `readyz` 200 (`calculation: down`) |
 | `docker compose unpause calculation-rust` → прогноз | 0 | 200 за 0.021 s; контейнер снова healthy |
-| `grep -rln calculation internal/{transactions,goals,portfolios}` | 1 | пусто (`internal/learning` появится в P6) |
+| `grep -rln calculation internal/{transactions,goals,portfolios}` | 1 | пусто (`internal/learning` проверен в P6) |
+
+## P6 — обучение, тесты и достижения (2026-11-11)
+
+| Команда (в `services/api-go`, если не указано иное) | Exit | Результат |
+|---|---|---|
+| `gofmt -l .` | 0 | пусто |
+| `go vet ./...` / `go vet -tags=integration ./...` | 0 / 0 | — |
+| `go test -count=1 ./...` на Windows | 1 | `learning.test.exe: An Application Control policy has blocked this file` (Smart App Control, окружение). Прогон в контейнере ↓ |
+| `docker run … golang:1.27.3 go test -count=1 ./...` | 0 | все пакеты ok; `learning` unit: 0..3 из 3 (2/3 проходит, 1/3 нет), граница `score*100 >= total*60` (3/5, 2/5, 5/9, 6/10, 59/100, 60/100), PASS_PERCENT=70 → 2/3 не проходит, 7 случаев валидации ответов, хэш не зависит от порядка, публичные DTO без полей правильности, `gradingOption` сериализуется в `{}` |
+| `docker run … golang:1.27.3 go test -tags=integration -race -count=1 -v ./...` | 0 | 111 PASS, 0 FAIL, 0 SKIP, гонок нет. Learning: 3 модуля по `display_order`, все `not_started`; рекурсивный поиск `is_correct`/`correct`/`correct_option_id`/`answer` в ответах modules, module, attempts, progress — 0; у вариантов только `id`/`label`; неопубликованный модуль не в списке и 404; 1/3 → FAIL без наград; 2/3, 3/3 → PASS; повтор тем же ключом (ответы в другом порядке) → 200, тот же `attempt_id`/`created_at`/`new_achievements`/`earned_at`, попыток не прибавилось; тот же ключ с другими ответами или модулем → 409; 11 случаев 422 (нет ключа, нет/пустые ответы, не все вопросы, дубликат, чужой вопрос, вариант другого вопроса/модуля, битый UUID, `score`/`passed` от клиента) — попытки не созданы; повторная сдача модуля 1 → `new_achievements=[]`; прогресс 0→33→66→100; третий модуль → `THREE_LESSONS_PASSED`; `source_attempt_id` = выдавшая попытка; 3 модуля параллельно ×5 раундов → оба достижения ровно по разу; 10 параллельных запросов с одним ключом → один 201, одна попытка; пользователь B не видит прогресс/достижения/статусы A, ключ A у B создаёт попытку B |
+| Негативная проверка: `SELECT 1 FROM users WHERE id=$1` без `FOR UPDATE`, `-run TestParallelPassesAwardBothOnce -count=3` | 1 | 3/3 FAIL: `awarded map[FIRST_LESSON_PASSED:1]` — `THREE_LESSONS_PASSED` теряется; файл восстановлен из копии (`git status` — без изменений `attempts.go`) |
+| `grep -rn calculation internal/learning internal/achievements` | 1 | пусто — обучение и награды Rust не вызывают |
+| `docker compose up --build -d api-go` | 0 | контейнер пересобран, `readyz` 200 |
+| `curl …/learning/modules/<m1> \| jq . \| grep -ic correct` | 1 | `0` |
+| `POST …/learning/modules/<m1>/attempts` (ответы из `learning_answer_key.json`) ×2 с одним ключом | 0 | 201, затем 200 `{"score":3,"passed":true,"new":["FIRST_LESSON_PASSED"]}` |
+| то же для модуля 2 ×2, затем тот же ключ с вариантом не из модуля | 0 | 201 200 422 |
+| `GET /learning/progress`; `GET /achievements` | 0 | `{"total_modules":3,"passed_modules":1,"progress_percent":33}`; FIRST `unlocked:true`, THREE `false` |
+| `docker compose logs api-go --since 2m \| grep -ic "is_correct\|password"` | 1 | `0` |
 
 ## Детали P1
 

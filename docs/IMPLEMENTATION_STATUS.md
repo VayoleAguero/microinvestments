@@ -12,7 +12,7 @@
 | P3 | Go skeleton + auth | PASS | 2026-11-11 | `p3-done` | — |
 | P4 | Goals, portfolio, transactions | PASS | 2026-11-11 | `p4-done` | — |
 | P5 | Go ↔ Rust | PASS | 2026-11-11 | `p5-done` | — |
-| P6 | Learning + achievements | NOT STARTED | | | |
+| P6 | Learning + achievements | PASS | 2026-11-11 | `p6-done` | — |
 | P7 | Flutter | NOT STARTED | | | — (B-02, B-03 закрыты) |
 | P8 | E2E, безопасность | NOT STARTED | | | |
 | P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
@@ -148,6 +148,16 @@
 **Коммиты:** `9de8ef9` P5.1 клиент; `bbffc31` P5.2 проверка контракта; `5cf2606` P5.3 маршрут; `8d916ac` P5.4 compose; `59d686c` P5.5 golden и отказ; отчёт этапа; тег `p5-done`.
 **Остаточные дефекты/риски:** на Windows Smart App Control эпизодически блокирует `*.test.exe` (окружение; обход — повтор или контейнер `golang:1.27.3`, описано в README); `goal_id: null` трактуется как отсутствие поля (низкая); замеры времени — единичные curl, нагрузочные p50/p95 — P9.
 **Следующий этап:** P6
+
+### Этап P6 — Обучение, тесты и достижения
+**Статус:** PASS
+**Реализовано:** `services/api-go/internal/learning/{dto,repository,grading,attempts,service,handler}.go` — `GET /learning/modules` (опубликованные, `display_order`, статус `not_started`/`passed`, пагинация), `GET /learning/modules/{id}` (текст, вопросы, варианты только `id`/`label`; неопубликованный → 404), `POST /learning/modules/{id}/attempts` (серверная оценка, `passed = score*100 >= total*PASS_PERCENT`, идемпотентность 201/200/409), `GET /learning/progress`; `internal/achievements/{service,handler}.go` — выдача `FIRST_LESSON_PASSED`/`THREE_LESSONS_PASSED` в транзакции попытки с `source_attempt_id`, `GET /achievements`; `testutil.AssertNoForbiddenKeys`.
+**Архитектурные изменения:** нет. Транзакция попытки (`SELECT users … FOR UPDATE` → `INSERT … ON CONFLICT DO NOTHING` → ответы → достижения) и использование `source_attempt_id` описаны в `docs/ARCHITECTURE.md` §4.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P6: `gofmt -l` пусто; `go vet` (+integration) → 0; `go test ./...` → 0; integration + `-race` в `golang:1.27.3` → 0 (111 PASS, 0 FAIL, 0 SKIP); негативная проверка — без `FOR UPDATE` параллельный тест падает; Compose: `grep -ic correct` по ответу модуля → 0, попытка 201 → повтор 200, прогресс 33 %, `FIRST_LESSON_PASSED` открыт.
+**Демонстрация:** зарегистрироваться; `GET /api/v1/learning/modules/10000000-0000-4000-8000-000000000001` (нет признаков правильности); `POST …/attempts` с `Idempotency-Key` и ответами из `contracts/fixtures/learning_answer_key.json` → 201 + `new_achievements:[FIRST_LESSON_PASSED]`, повтор → 200 с тем же списком; `GET /learning/progress` → 33; `GET /achievements`.
+**Коммиты:** `651c242` P6.1 чтение; `5a31945` P6.2 оценка; `b65e2c9` P6.3 попытки; `6f36290` P6.4 достижения и прогресс; `7676c1f` P6.5 integration; отчёт этапа; тег `p6-done`.
+**Остаточные дефекты/риски:** ответ с недопустимым вариантом при уже использованном ключе даёт 422, а не 409 (валидация до проверки ключа — сознательно, ключ ответов не раскрывается; низкая); статус `failed` модулю не присваивается (контракт: `not_started`/`passed`); Smart App Control на Windows — как в P5.
+**Следующий этап:** P7
 
 ## Журнал применения ИИ
 

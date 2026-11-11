@@ -61,7 +61,7 @@ make ps                     # все сервисы healthy
 make smoke                  # проверка ключевого сценария
 ```
 
-### Что уже работает (после P5)
+### Что уже работает (после P6)
 
 ```bash
 cp .env.example .env                     # заменить JWT_SECRET (openssl rand -base64 48) и пароль БД
@@ -91,6 +91,15 @@ curl -s -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
   localhost:8080/api/v1/projections                        # 200, 37 точек
 docker compose pause calculation-rust                      # прогноз → 503 через ~2 s, взносы/цели работают
 docker compose unpause calculation-rust
+
+# обучение: уроки без ключей ответов, сдача теста (оценивает сервер), прогресс и достижения
+M=10000000-0000-4000-8000-000000000001
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/modules/$M   # вопросы и варианты (id, label)
+curl -s -H "Authorization: Bearer <token>" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"answers":[{"question_id":"<qid>","option_id":"<oid>"}, …]}' \
+  localhost:8080/api/v1/learning/modules/$M/attempts       # 201 {score,total,passed,new_achievements}; повтор → 200
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/progress   # {"progress_percent":33,…}
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/achievements
 ```
 
 Выход из аккаунта выполняется на клиенте (удаление токена); выданный токен действует до `exp` (15 минут) — см. [`docs/SECURITY.md`](docs/SECURITY.md).
