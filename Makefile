@@ -10,7 +10,7 @@ GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_de
 	-e TEST_CALCULATION_URL=http://calculation-rust:8081
 
 .PHONY: up up-dev down ps logs destroy-volumes \
-	lint lint-contracts test-contract ci-local test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
+	lint lint-contracts test-contract ci-local load-test test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
 	verify-no-secrets reset-test-db test-stand
 
 # Production-like стенд: наружу опубликован только api-go:8080 (compose.yaml).
@@ -80,6 +80,10 @@ test-e2e: test-stand
 
 smoke:
 	bash scripts/smoke.sh
+
+# Нагрузочный тест §16 (≈ 14 мин) на тестовом стенде: результаты в docs/performance/raw.
+load-test: test-stand
+	bash scripts/load_test.sh
 
 acceptance:
 	bash scripts/acceptance.sh

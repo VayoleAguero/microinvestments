@@ -46,3 +46,5 @@ docs/performance/raw/*.tmp
 # --- Дампы БД ---
 *.dump
 *.sql.gz
+# Поминутные CSV k6 (~6 МБ на прогон) — локально; в Git — summary JSON, docker stats, окружение
+docs/performance/raw/*.csv.gz
