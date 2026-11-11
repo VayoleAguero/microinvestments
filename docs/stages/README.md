@@ -23,7 +23,9 @@ git commit -m "P4.5: идемпотентная запись виртуальн�
 git commit -m "P4: отчёт этапа" && git tag p4-done
 ```
 
-Объём этапов (по числу коммитов): P0 ≈ 3, P1 ≈ 5, P2 ≈ 6, P3 ≈ 8, P4 ≈ 7, P5 ≈ 6, P6 ≈ 6, P7 ≈ 14, P8 ≈ 9+, P9 ≈ 9, P10 ≈ 6.
+Объём этапов (по числу коммитов): P0 ≈ 3, P1 ≈ 5, P2 ≈ 6, P3 ≈ 8, P4 ≈ 7, P5 ≈ 6, P6 ≈ 6, P7 ≈ 14, P8 ≈ 9+, P9 ≈ 9, E1 ≈ 9, E2 ≈ 8, E3 ≈ 9, P10 ≈ 6.
+
+**Доработки E1–E3** (заказ владельца 2026-11-12) выполняются после P9 и до P10, в порядке E1 → E2 → E3. Нумерация коммитов — `E<n>.<k>: …`, тег — `e<n>-done`.
 
 ## Этапы
 
@@ -39,6 +41,9 @@ git commit -m "P4: отчёт этапа" && git tag p4-done
 | P7 | [P7-flutter.md](P7-flutter.md) | `mobile/` | Android-клиент, все экраны §9.1 |
 | P8 | [P8-e2e-security.md](P8-e2e-security.md) | `compose.test.yaml`, `scripts/`, `tests/e2e/`, `Makefile` | Автотесты §12, fault injection, TEST_REPORT |
 | P9 | [P9-ci-perf-release.md](P9-ci-perf-release.md) | `.github/workflows/`, `scripts/load_test.sh`, `docs/performance/` | CI, замеры p50/p95, APK, RUNBOOK |
+| E1 | [E1-learning-course.md](E1-learning-course.md) | `db/`, `contracts/`, `services/api-go/internal/{learning,achievements}`, `mobile/lib/features/learning/` | Курс: 5 разделов, 17 уроков, карточки, разбор ответов |
+| E2 | [E2-learning-streak.md](E2-learning-streak.md) | `db/`, `services/api-go/internal/{learning,streak,users}`, `mobile/` | Стрик обучения, часовой пояс, достижения за серии |
+| E3 | [E3-green-modern-design.md](E3-green-modern-design.md) | `mobile/lib/core/theme/`, `mobile/lib/**/presentation/`, `docs/DESIGN.md` | Зелёная дизайн-система, путь курса, тёмная тема |
 | P10 | [P10-acceptance-thesis.md](P10-acceptance-thesis.md) | `docs/MVP_ACCEPTANCE.md`, `docs/THESIS_EVIDENCE.md`, `docs/diagram-specs/` | Приёмка, трассировка FR/NFR, материалы ВКР |
 
 ## Граф зависимостей

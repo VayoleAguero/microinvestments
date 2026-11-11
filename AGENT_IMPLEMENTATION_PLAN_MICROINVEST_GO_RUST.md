@@ -45,9 +45,12 @@
 | **P7** Flutter | [docs/stages/P7-flutter.md](docs/stages/P7-flutter.md) | §9, §4.4, §1 | `mobile/` (`lib/core`, `lib/features/*`, `android/`, `test/`, `integration_test/`) | полный сценарий на эмуляторе, `flutter analyze/test` зелёные |
 | **P8** E2E и безопасность | [docs/stages/P8-e2e-security.md](docs/stages/P8-e2e-security.md) | §8.5, §10.2–10.3, §12, §13 | `compose.test.yaml`, `scripts/`, `tests/e2e/`, `Makefile`, `docs/TEST_REPORT.md`, `docs/SECURITY.md` | все проверки §12 автоматизированы и проходят |
 | **P9** CI, замеры, релиз | [docs/stages/P9-ci-perf-release.md](docs/stages/P9-ci-perf-release.md) | §10, §11, §16 | `.github/workflows/ci.yml`, `compose.dev.yaml`, `scripts/load_test.sh`, `docs/performance/`, `docs/RUNBOOK.md` | CI зелёный (или честно описан), p50/p95 измерены, APK собран |
+| **E1** Курс финансовой грамотности *(доработка 2026-11-12)* | [docs/stages/E1-learning-course.md](docs/stages/E1-learning-course.md) | §5.6–5.8, §6.6, §9.1 | `db/migrations/000002_*`, `db/seeds/`, `contracts/`, `services/api-go/internal/{learning,achievements}`, `mobile/lib/features/learning/` | 5 разделов, 17 уроков с карточками и разбором, последовательное открытие |
+| **E2** Стрик обучения *(доработка)* | [docs/stages/E2-learning-streak.md](docs/stages/E2-learning-streak.md) | §5.7–5.8, §6.6, §12 | `db/migrations/000003_*`, `services/api-go/internal/{learning,streak,users}`, `mobile/lib/features/{dashboard,profile}` | серия дней по поясу пользователя, `GET /learning/streak`, достижения 3/7/30 |
+| **E3** Зелёный современный дизайн *(доработка)* | [docs/stages/E3-green-modern-design.md](docs/stages/E3-green-modern-design.md) | §9 | `mobile/lib/core/theme/`, `mobile/lib/core/widgets/`, `mobile/lib/features/*/presentation/`, `docs/DESIGN.md` | дизайн-токены, путь курса, тёмная тема, новые скриншоты |
 | **P10** Приёмка и ВКР | [docs/stages/P10-acceptance-thesis.md](docs/stages/P10-acceptance-thesis.md) | §13, §15, §17, §18, §21 | `docs/MVP_ACCEPTANCE.md`, `docs/THESIS_EVIDENCE.md`, `docs/diagram-specs/`, `docs/AI_USAGE_LOG.md`, `scripts/collect-evidence.sh` | прогон с чистого клона, FR/NFR связаны с тестами |
 
-Порядок: `P0 → P1 → (P2 ∥ P3) → P4 → (P5, P6) → P7 → P8 → P9 → P10`.
+Порядок: `P0 → P1 → (P2 ∥ P3) → P4 → (P5, P6) → P7 → P8 → P9 → E1 → E2 → E3 → P10`. E1–E3 — доработки по заказу владельца (2026-11-12); коммиты `E<n>.<k>: …`, теги `e<n>-done`, правила §0.2 те же.
 
 Если нужно закрыть **конкретное требование**, а не этап:
 
