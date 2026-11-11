@@ -39,7 +39,8 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 	// Расчётный сервис используется только маршрутом прогнозов (§8.4).
 	calc := calculation.NewClient(cfg.CalculationURL)
 	return Deps{
-		Health: &health.Handler{DB: db},
+		// Готовность определяет только PostgreSQL; расчётный сервис показывается информационно.
+		Health: &health.Handler{DB: db, Calculation: calc.Healthy},
 		Tokens: tokens,
 		Auth:   auth.NewHandler(auth.NewService(userRepo, hasher, tokens, perKey, perIP)),
 		Users:  users.NewHandler(userRepo),

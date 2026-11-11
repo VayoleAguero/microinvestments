@@ -1,5 +1,5 @@
 # MicroInvest Edu — production-like локальный стенд.
-# Публикуется наружу только Go API (появится в P3). PostgreSQL и Rust доступны
+# Публикуется наружу только Go API. PostgreSQL и Rust доступны
 # лишь внутри сети Compose. Для разработки: compose.dev.yaml (P9).
 name: microinvest
 
@@ -49,11 +49,17 @@ services:
   api-go:
     build: ./services/api-go
     env_file: .env
+    environment:
+      # Внутренний адрес Rust по имени сервиса (перекрывает значение из .env)
+      CALCULATION_URL: http://calculation-rust:8081
     ports:
       - "8080:8080"   # единственный сервис, доступный снаружи
     depends_on:
       db-migrate:
         condition: service_completed_successfully
+      # service_started, а НЕ service_healthy: Go обязан стартовать и работать без Rust (§2)
+      calculation-rust:
+        condition: service_started
     read_only: true
     security_opt:
       - no-new-privileges:true
