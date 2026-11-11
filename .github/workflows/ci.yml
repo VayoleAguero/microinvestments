@@ -17,8 +17,8 @@ concurrency:
 env:
   FLUTTER_VERSION: "3.47.9"
   REDOCLY_VERSION: "2.71.2"
-  GOVULNCHECK_VERSION: "v1.1.4"
-  CARGO_AUDIT_VERSION: "0.21.1"
+  GOVULNCHECK_VERSION: "v1.9.0"
+  CARGO_AUDIT_VERSION: "0.23.0"
   GITLEAKS_IMAGE: "zricethezav/gitleaks:v8.21.2"
 
 jobs:
@@ -157,3 +157,62 @@ jobs:
         with:
           name: integration-logs
           path: stand.log
+
+  security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api-go/go.mod
+          cache-dependency-path: services/api-go/go.sum
+      - name: govulncheck (падает только на достижимых уязвимостях)
+        working-directory: services/api-go
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+      - name: cargo audit
+        working-directory: services/calculation-rust
+        run: |
+          cargo install cargo-audit --version "${CARGO_AUDIT_VERSION}" --locked
+          cargo audit
+      - name: gitleaks (вся история)
+        run: docker run --rm -v "$PWD:/repo" "${GITLEAKS_IMAGE}" git /repo --redact --gitleaks-ignore-path /repo/.gitleaksignore --exit-code 1
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: flutter pub outdated (информативно, не блокирует)
+        working-directory: mobile
+        run: flutter pub outdated --no-dev-dependencies --show-all || true
+
+  android-build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --debug --dart-define=API_BASE_URL=https://example.invalid
+      - name: APK без секретов
+        working-directory: .
+        run: |
+          if unzip -p mobile/build/app/outputs/flutter-apk/app-debug.apk | LC_ALL=C grep -aqE 'JWT_SECRET|POSTGRES_PASSWORD|change_me_dev_only|test_only_pw|e2e_only_secret'; then
+            echo "секрет в APK"; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
