@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +34,13 @@ void main() {
         surfaceReady = true;
         await tester.pumpAndSettle();
       }
-      await binding.takeScreenshot(name);
+      final png = await binding.takeScreenshot(name);
+      // При `flutter test` драйвера нет: PNG сохраняется в кэш приложения на
+      // устройстве, откуда его забирает `adb exec-out run-as … cat`.
+      final file = File('${Directory.systemTemp.path}/screenshots/$name.png');
+      await file.create(recursive: true);
+      await file.writeAsBytes(png);
+      debugPrint('[flow] screenshot $name ${png.length} bytes ${file.path}');
     }
 
     /// Ждёт появления виджета: ответы реального API приходят не за один кадр.
@@ -68,11 +74,13 @@ void main() {
     String rub(String v) => '$v$nbsp₽';
 
     // Чистый старт: токен прошлого прогона удаляется из защищённого хранилища.
+    debugPrint('[flow] 0 start');
     await SecureTokenStorage().delete();
     await app.main();
     await waitFor(find.text('Продолжить'));
     await shot('01_onboarding');
 
+    debugPrint('[flow] 1 register');
     // 1. Регистрация с уникальным email.
     final email =
         'p7-flow-${DateTime.now().millisecondsSinceEpoch}@example.org';
@@ -91,12 +99,14 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('total-contributed')),
+        matchRoot: true,
         matching: find.text(rub('0,00')),
       ),
       findsOneWidget,
     );
     await shot('03_dashboard_empty');
 
+    debugPrint('[flow] 3 goal');
     // 3. Цель.
     await go('/goals/new');
     await tester.enterText(find.byKey(const Key('goal-title')), 'Ноутбук');
@@ -108,6 +118,7 @@ void main() {
     await waitFor(find.text('Ноутбук'));
     await shot('05_goals');
 
+    debugPrint('[flow] 4 contribution');
     // 4. Виртуальный взнос 1 500,00 с подтверждением.
     await go('/portfolio/contribute');
     await tester.enterText(
@@ -128,11 +139,13 @@ void main() {
     );
     await shot('06_contribution_success');
 
+    debugPrint('[flow] 5 history');
     // 5. История операций.
     await go('/portfolio/history');
     await waitFor(find.text('Виртуальный взнос ${rub('1${nbsp}500,00')}'));
     await shot('07_history');
 
+    debugPrint('[flow] 6 projection');
     // 6. Прогноз (Rust через Go API).
     await go('/projection');
     await tester.enterText(find.byKey(const Key('projection-initial')), '1500');
@@ -152,11 +165,12 @@ void main() {
     for (final MapEntry(key: moduleId, value: answers)
         in learningModules.entries) {
       n++;
+      debugPrint('[flow] 7 lesson $n');
       await go('/learning/$moduleId');
       await waitFor(find.byKey(const Key('start-quiz')));
       if (n == 1) await shot('09_lesson');
       await tapVisible(find.byKey(const Key('start-quiz')));
-      await waitFor(find.byKey(const Key('submit-quiz')));
+      await waitFor(find.text('Отвечено 0 из ${answers.length}'));
       for (final option in answers.values) {
         await tapVisible(find.byKey(Key('option-$option')));
       }
@@ -180,18 +194,21 @@ void main() {
       }
     }
 
+    debugPrint('[flow] 8 achievements');
     // 8. Достижения: оба получены.
     await go('/achievements');
     await waitFor(find.byKey(const Key('achievements-count')));
     expect(find.text('Получено 2 из 2'), findsOneWidget);
     await shot('12_achievements');
 
+    debugPrint('[flow] 9 dashboard');
     // 9. Главный экран отражает данные API.
     await go('/home');
     await waitFor(find.byKey(const Key('total-contributed')));
     expect(
       find.descendant(
         of: find.byKey(const Key('total-contributed')),
+        matchRoot: true,
         matching: find.text(rub('1${nbsp}500,00')),
       ),
       findsOneWidget,
