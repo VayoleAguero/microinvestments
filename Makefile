@@ -10,7 +10,7 @@ GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_de
 	-e TEST_CALCULATION_URL=http://calculation-rust:8081
 
 .PHONY: up up-dev down ps logs destroy-volumes \
-	lint test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
+	lint lint-contracts test-contract ci-local test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
 	verify-no-secrets reset-test-db test-stand
 
 # Production-like стенд: наружу опубликован только api-go:8080 (compose.yaml).
@@ -40,6 +40,19 @@ lint:
 	cd services/api-go && test -z "$$(gofmt -l .)" && go vet ./...
 	cd services/calculation-rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 	cd mobile && dart format --output=none --set-exit-if-changed lib test integration_test test_driver && flutter analyze
+
+# Контракты: линтер OpenAPI и проверка contracts/examples по JSON-схемам (без стенда).
+lint-contracts:
+	npx --yes @redocly/cli@2.71.2 lint
+
+test-contract:
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" -v microinvest-gomod:/go/pkg/mod \
+		-v microinvest-gocache:/root/.cache/go-build -w /repo/tests/contract $(GO_IMAGE) \
+		sh -c 'test -z "$$(gofmt -l .)" && go vet ./... && go test -count=1 ./...'
+
+# Те же проверки, что в .github/workflows/ci.yml, — локально (R-01: удалённого CI нет).
+ci-local:
+	bash scripts/ci-local.sh
 
 test: test-go test-rust test-flutter
 
