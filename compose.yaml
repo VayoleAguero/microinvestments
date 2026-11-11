@@ -1,6 +1,6 @@
 # MicroInvest Edu — production-like локальный стенд.
 # Публикуется наружу только Go API. PostgreSQL и Rust доступны
-# лишь внутри сети Compose. Для разработки: compose.dev.yaml (P9).
+# лишь внутри сети Compose. Для разработки: compose.dev.yaml (make up-dev).
 name: microinvest
 
 services:
@@ -17,6 +17,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
   db-migrate:

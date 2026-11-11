@@ -1,0 +1,12 @@
+# Override для разработки (P9). Подключается явно:
+#   docker compose -f compose.yaml -f compose.dev.yaml up --build -d   (или make up-dev)
+# Открывает PostgreSQL и Rust только на loopback хоста — для psql/отладки.
+# Production-like стенд (make up) публикует наружу лишь api-go:8080.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  calculation-rust:
+    ports:
+      - "127.0.0.1:8081:8081"

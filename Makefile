@@ -9,8 +9,32 @@ GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_de
 	-e TEST_DATABASE_URL=postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable \
 	-e TEST_CALCULATION_URL=http://calculation-rust:8081
 
-.PHONY: lint test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
+.PHONY: up up-dev down ps logs destroy-volumes \
+	lint test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
 	verify-no-secrets reset-test-db test-stand
+
+# Production-like стенд: наружу опубликован только api-go:8080 (compose.yaml).
+up:
+	docker compose up --build -d --wait
+
+# Разработка: дополнительно 127.0.0.1:5432 (PostgreSQL) и 127.0.0.1:8081 (Rust).
+up-dev:
+	docker compose -f compose.yaml -f compose.dev.yaml up --build -d --wait
+
+# Остановка без удаления данных (том pgdata сохраняется).
+down:
+	docker compose down
+
+ps:
+	docker compose ps
+
+logs:
+	docker compose logs --no-color --tail=200 api-go calculation-rust
+
+# Удаление тома с данными — только явно: make destroy-volumes CONFIRM=yes
+destroy-volumes:
+	@test "$(CONFIRM)" = "yes" || { echo "Удалит том pgdata со всеми данными. Повторите: make destroy-volumes CONFIRM=yes"; exit 1; }
+	docker compose down -v
 
 lint:
 	cd services/api-go && test -z "$$(gofmt -l .)" && go vet ./...
