@@ -7,6 +7,10 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/goals/presentation/goal_form_screen.dart';
 import '../../features/goals/presentation/goals_list_screen.dart';
+import '../../features/learning/presentation/learning_list_screen.dart';
+import '../../features/learning/presentation/lesson_screen.dart';
+import '../../features/learning/presentation/quiz_result_screen.dart';
+import '../../features/learning/presentation/quiz_screen.dart';
 import '../../features/portfolio/presentation/contribute_screen.dart';
 import '../../features/portfolio/presentation/history_screen.dart';
 import '../../features/portfolio/presentation/portfolio_screen.dart';
@@ -33,7 +37,8 @@ final List<RouteBase> appRoutes = [
     routes: [
       GoRoute(path: '/home', builder: (_, _) => const DashboardScreen()),
       GoRoute(path: '/portfolio', builder: (_, _) => const PortfolioScreen()),
-      for (final path in const ['/learning', '/profile'])
+      GoRoute(path: '/learning', builder: (_, _) => const LearningListScreen()),
+      for (final path in const ['/profile'])
         GoRoute(path: path, builder: (_, _) => _Pending(path)),
     ],
   ),
@@ -52,6 +57,18 @@ final List<RouteBase> appRoutes = [
   GoRoute(
     path: '/goals/:id',
     builder: (_, s) => GoalFormScreen(id: s.pathParameters['id']),
+  ),
+  GoRoute(
+    path: '/learning/:id',
+    builder: (_, s) => LessonScreen(id: s.pathParameters['id']!),
+  ),
+  GoRoute(
+    path: '/learning/:id/quiz',
+    builder: (_, s) => QuizScreen(id: s.pathParameters['id']!),
+  ),
+  GoRoute(
+    path: '/learning/:id/result',
+    builder: (_, s) => QuizResultScreen(id: s.pathParameters['id']!),
   ),
   for (final path in const ['/achievements'])
     GoRoute(path: path, builder: (_, _) => _Pending(path)),

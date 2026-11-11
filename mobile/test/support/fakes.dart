@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:microinvest_edu/core/money/money.dart';
@@ -84,6 +85,14 @@ class SignedIn {
     ...dataOverrides,
   ];
 
-  Future<void> pump(WidgetTester tester, {List<Override> extra = const []}) =>
-      pumpApp(tester, tokens: tokens, overrides: [...overrides, ...extra]);
+  Future<void> pump(
+    WidgetTester tester, {
+    List<Override> extra = const [],
+    Size size = const Size(400, 800),
+  }) => pumpApp(
+    tester,
+    tokens: tokens,
+    size: size,
+    overrides: [...overrides, ...extra],
+  );
 }

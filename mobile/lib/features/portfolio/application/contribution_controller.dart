@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../core/money/money.dart';
 import '../../../core/network/api_error.dart';
+import '../../../core/network/idempotency.dart';
 import '../../auth/application/session.dart';
 import '../data/portfolio_repository.dart';
 import 'history_controller.dart';
+
+export '../../../core/network/idempotency.dart'
+    show idempotencyKeyGeneratorProvider;
 
 /// Конечный автомат виртуального взноса (инструкция P7 §8).
 sealed class ContributionState {
@@ -48,14 +51,6 @@ class ContributionFailed extends ContributionState {
   final Money amount;
   final String? key;
 }
-
-typedef KeyGenerator = String Function();
-
-/// Генератор ключей идемпотентности (подменяется в тестах).
-final idempotencyKeyGeneratorProvider = Provider<KeyGenerator>(
-  (ref) =>
-      () => const Uuid().v4(),
-);
 
 /// Состояние взноса живёт в провайдере (не в виджете): ключ переживает пересоздание
 /// экрана и уход с него. Сбрасывается при смене пользователя.
