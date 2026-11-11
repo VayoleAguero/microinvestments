@@ -27,7 +27,7 @@
 | `powershell -File scripts/local-pg.ps1 reset-db` | 0 | БД пересоздана, миграции + seed + обе проверки |
 | `npx @redocly/cli@2.71.2 lint` (оба контракта) | 0 | `Your API descriptions are valid` — 0 ошибок, 0 предупреждений |
 | `docker compose run --rm db-migrate` | 0 | выполнено после закрытия B-01 (см. P2) |
-| Проверка `contracts/examples/*` на соответствие схемам | — | НЕ ЗАПУСКАЛОСЬ: выполняется контрактным тестом Go в P3 |
+| Проверка `contracts/examples/*` на соответствие схемам | — | НЕ ЗАПУСКАЛОСЬ: перенесено в контрактные тесты P8 (формы auth/me проверены integration-тестами P3) |
 
 ## P2 — Rust Calculation Service (2026-11-11)
 
@@ -47,6 +47,30 @@
 | `curl` из контейнера в сети Compose → `POST http://calculation-rust:8081/internal/v1/calculate` (golden g1) | 0 | HTTP 200, `estimated_final_value` "300.00", 4 точки |
 | `docker inspect` | 0 | `User=nonroot`, `ReadonlyRootfs=true`, в env только `RUST_LOG`, `CALC_BIND_ADDR` (нет `DATABASE_URL`/`JWT_SECRET`) |
 | `docker compose stop -t 10 calculation-rust` (SIGTERM) | 0 | контейнер завершился с кодом 0; в логе `shutdown signal received` → `calculation-rust stopped gracefully` |
+
+## P3 — Go API: каркас и аутентификация (2026-11-11)
+
+| Команда (в `services/api-go`, если не указано иное) | Exit | Результат |
+|---|---|---|
+| `gofmt -l .` | 0 | пусто |
+| `go vet ./...` / `go vet -tags=integration ./...` | 0 / 0 | — |
+| `go test -count=1 ./...` | 0 | 26 тестов: config, httpx (strict JSON, 413, ошибки, request id, recover, логи без секретов), health, auth (Argon2id, валидация, 15 негативных JWT, middleware, лимитер), server (404 JSON) |
+| `go test -tags=integration -count=1 ./...` (`TEST_DATABASE_URL` → `compose.test.yaml`, PostgreSQL 16.15 на tmpfs) | 0 | 35 тестов (26 + 9 integration): register 201 + Argon2id + ровно 1 портфель; 409 для email в другом регистре; 422/400/413 + `request_id` = `X-Request-ID`; одинаковые 401 для неверного пароля и неизвестного email; `/me` 401/200 без `password_hash`; 429 + `Retry-After` на 6-ю попытку; `readyz`; откат пользователя при принудительной ошибке второго INSERT; `ErrEmailTaken`. 0 SKIP |
+| `go test -tags=integration -race ./...` на Windows | 1 | `-race requires cgo` (нет gcc) — запуск перенесён в контейнер ↓ |
+| `docker run golang:1.27.3 … CGO_ENABLED=1 go test -tags=integration -race -count=1 ./...` (сеть `microinvest-test_default`) | 0 | все пакеты ok, гонок нет |
+| `docker compose up --build -d --wait` (корень) | 0 | postgres, calculation-rust, api-go — healthy; db-migrate exited 0; образ api-go 22.8 MB |
+| `curl` `/healthz`, `/readyz` | 0 | 200 `{"status":"ok"}`; 200 `postgres: up` |
+| `curl` register / register (EMAIL В ВЕРХНЕМ РЕГИСТРЕ) / login / me | 0 | 201 / 409 / 200 / 200 (`id`, `email`, `created_at`) |
+| `curl` `/me` без токена | 0 | 401 + `WWW-Authenticate: Bearer realm="microinvest"` |
+| `curl` 6 неверных входов на новый email | 0 | `401 ×5`, затем `429`, `Retry-After: 60` |
+| `docker compose logs api-go` → поиск пароля, неверного пароля, токена, `Bearer`, `argon2id` | 0 | 0 совпадений; строка лога: `route`="GET /api/v1/me", `user_id`, `status`, `duration_ms` |
+| `psql … select count(*) filter (where password_hash like '$argon2id$%')` | 0 | 2 из 2 |
+| `docker compose stop postgres` → `curl /readyz`, `/healthz` | 0 | 503 `postgres: down`; healthz 200; после `start` → 200 |
+| `docker run --env-file .env -e JWT_SECRET= microinvest-api-go` | 1 | `invalid configuration: JWT_SECRET is required` (значение не выводится) |
+| то же с `JWT_SECRET=short` | 1 | `JWT_SECRET must be at least 32 bytes` |
+| `docker compose stop -t 15 api-go` (SIGTERM) | 0 | exit code контейнера 0, `shutdown signal received` → `server stopped` |
+| `docker inspect microinvest-api-go-1` | 0 | `User=nonroot`, `ReadonlyRootfs=true` |
+| Проверка `contracts/examples/*` на соответствие JSON-схемам | — | НЕ ЗАПУСКАЛОСЬ: формы auth/me проверены integration-тестами по полям; полный контрактный тест по схемам — в P8 |
 
 ## Детали P1
 

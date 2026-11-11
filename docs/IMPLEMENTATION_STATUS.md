@@ -9,7 +9,7 @@
 | P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | блокеры окружения B-01, B-02 зафиксированы (влияют на следующие этапы) |
 | P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | — (Compose-прогон `db-migrate` выполнен после закрытия B-01) |
 | P2 | Rust Calculation Service | PASS | 2026-11-11 | `p2-done` | — |
-| P3 | Go skeleton + auth | IN PROGRESS | | | |
+| P3 | Go skeleton + auth | PASS | 2026-11-11 | `p3-done` | — |
 | P4 | Goals, portfolio, transactions | NOT STARTED | | | |
 | P5 | Go ↔ Rust | NOT STARTED | | | |
 | P6 | Learning + achievements | NOT STARTED | | | |
@@ -119,9 +119,21 @@
 **Остаточные дефекты/риски:** нет.
 **Следующий этап:** P3
 
+### Этап P3 — Go skeleton + аутентификация
+**Статус:** PASS
+**Реализовано:** `services/api-go/`: `cmd/api/{main,app}.go` (таймауты сервера, graceful shutdown, подкоманда `healthcheck`, ожидание БД до 30 с); `internal/config` (fail fast, секреты не выводятся); `internal/httpx` (strict JSON 64 KiB/413, единый формат ошибок §4.3, RequestID/Recover/Logging/SecurityHeaders, шаблон маршрута и `user_id` в логе); `internal/apperr`; `internal/repository` (пул, `WithTx`, классификация SQLSTATE, `Users.CreateWithPortfolio` в одной транзакции); `internal/health` (`/healthz`, `/readyz`); `internal/auth` (Argon2id PHC + dummy-хэш, JWT HS256 с `WithValidMethods`, `RequireAuth`, in-memory лимитер с TTL-очисткой, сервис и обработчики register/login); `internal/users` (`GET /api/v1/me`); `internal/server` (роутер, сборка зависимостей); `internal/testutil`; `Dockerfile` (distroless static nonroot); сервис `api-go` в `compose.yaml`; `compose.test.yaml` (одноразовая БД на tmpfs, минимальная версия — расширяется в P8); `docs/SECURITY.md`; раздел README про запуск и тесты.
+**Архитектурные изменения:** нет. Отступление от структуры инструкции: пакет HTTP-слоя назван `httpx` (не `http`, чтобы не затенять stdlib), роутер — в `internal/server`.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P3: `gofmt -l` пусто; `go vet` → 0; `go test ./...` → 0 (26); `go test -tags=integration ./...` → 0 (35, 0 SKIP); `-race` в контейнере `golang:1.27.3` → 0; `docker compose up --build -d --wait` → 0; curl register/dup/login/me → 201/409/200/200; 6-я неверная попытка входа → 429; логи без пароля и токена; readyz при остановленном postgres → 503; старт без `JWT_SECRET` → exit 1; SIGTERM → exit 0.
+**Демонстрация:** `docker compose up --build -d --wait`, затем curl-сценарий из README («Что уже работает»).
+**Коммиты:** `5b1beed` P3.1 каркас и конфиг; `49c1fcf` P3.2 HTTP-слой; `3439fcd` P3.3 PostgreSQL и health; `d9753e1` P3.4 Argon2id; `1f18a30` P3.5 JWT и middleware; `822cda5` P3.6 register/login/me и rate limit; `acddb31` fix(P3) раздельные счётчики лимитера; `e7698a0` P3.7 Docker и compose; отчёт этапа; тег `p3-done`.
+**Остаточные дефекты/риски:** `-race` на Windows не работает без gcc (используется контейнер); полный контрактный тест примеров по JSON-схемам — P8; ограничения logout/XFF/in-memory лимитера описаны в `docs/SECURITY.md`; B-02 (путь в OneDrive с кириллицей) по-прежнему открыт — блокирует P7.
+**Следующий этап:** P4
+
 ## Журнал применения ИИ
 
 | Дата | Инструмент / модель | Этап | Что сделано | Проверка человеком |
 |---|---|---|---|---|
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | подготовка | Детальные инструкции этапов `docs/stages/`, правки мастер-плана (§0.1, §0.2) | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P0 | Аудит окружения, установка инструментов, каркас репозитория, ADR-001 | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P2 | Docker-проверки после закрытия B-01 (сборка, healthcheck, SIGTERM, миграции в Compose) | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P3 | Go API: конфиг, HTTP-слой, PostgreSQL, Argon2id, JWT, register/login/me, rate limit, Docker, тесты | требуется |

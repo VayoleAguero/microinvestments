@@ -61,6 +61,36 @@ make ps                     # все сервисы healthy
 make smoke                  # проверка ключевого сценария
 ```
 
+### Что уже работает (после P3)
+
+```bash
+cp .env.example .env                     # заменить JWT_SECRET (openssl rand -base64 48) и пароль БД
+docker compose up --build -d --wait      # postgres + db-migrate + calculation-rust + api-go
+curl -s localhost:8080/readyz            # {"components":{"postgres":"up"},"status":"ready"}
+curl -s -H 'Content-Type: application/json' \
+  -d '{"email":"student@example.org","password":"ChangeMe_12345"}' \
+  localhost:8080/api/v1/auth/register    # 201 + access_token
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/me
+```
+
+Выход из аккаунта выполняется на клиенте (удаление токена); выданный токен действует до `exp` (15 минут) — см. [`docs/SECURITY.md`](docs/SECURITY.md).
+
+### Тесты Go API
+
+```bash
+cd services/api-go
+gofmt -l . && go vet ./... && go test ./...                       # unit
+
+# integration — одноразовая БД на tmpfs (порт 127.0.0.1:15432)
+docker compose -p microinvest-test -f compose.test.yaml up -d --wait postgres
+docker compose -p microinvest-test -f compose.test.yaml run --rm db-migrate
+TEST_DATABASE_URL='postgres://test:test_only_pw@127.0.0.1:15432/microinvest_test?sslmode=disable' \
+  go test -tags=integration -count=1 ./...
+docker compose -p microinvest-test -f compose.test.yaml down -v
+```
+
+Без `TEST_DATABASE_URL` integration-тесты пропускаются с сообщением «НЕ ЗАПУСКАЛОСЬ». `-race` требует cgo: на Windows без gcc запускайте в контейнере `golang:1.27.3` (см. `docs/TEST_REPORT.md`, P3).
+
 ## Правила разработки
 
 - Работа ведётся этапами P0–P10, после каждого пункта — коммит (`P<n>.<k>: ...`), см. §0.2 мастер-плана.
