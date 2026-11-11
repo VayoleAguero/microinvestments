@@ -8,7 +8,8 @@ need jq
 BASE="${API_BASE_URL:-http://127.0.0.1:18080}"
 TOKEN=""
 BODY_FILE="$(mktemp)"
-trap 'rm -f "$BODY_FILE"' EXIT
+REQ_FILE="$(mktemp)"
+trap 'rm -f "$BODY_FILE" "$REQ_FILE"' EXIT
 
 uuid() {
   if command -v uuidgen >/dev/null 2>&1; then uuidgen | tr 'A-Z' 'a-z'
@@ -24,7 +25,11 @@ req() {
     -H 'Accept: application/json')
   [[ -n "$TOKEN" ]] && args+=(-H "Authorization: Bearer $TOKEN")
   [[ -n "$key" ]] && args+=(-H "Idempotency-Key: $key")
-  [[ -n "$body" ]] && args+=(-H 'Content-Type: application/json' --data "$body")
+  # Тело — через файл: аргументы командной строки на Windows искажают не-ASCII (UTF-8).
+  if [[ -n "$body" ]]; then
+    printf '%s' "$body" >"$REQ_FILE"
+    args+=(-H 'Content-Type: application/json' --data-binary "@$REQ_FILE")
+  fi
   local code
   code=$(curl "${args[@]}") || code="curl-error"
   if [[ "$code" != "$expect" ]]; then
