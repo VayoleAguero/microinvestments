@@ -5,6 +5,7 @@ import 'package:microinvest_edu/core/money/money.dart';
 import 'package:microinvest_edu/core/network/json.dart' show ApiPage;
 import 'package:microinvest_edu/core/providers.dart';
 import 'package:microinvest_edu/core/storage/token_storage.dart';
+import 'package:microinvest_edu/features/achievements/data/achievements_repository.dart';
 import 'package:microinvest_edu/features/goals/data/goals_repository.dart';
 import 'package:microinvest_edu/features/learning/data/learning_repository.dart';
 import 'package:microinvest_edu/features/portfolio/data/portfolio_repository.dart';
@@ -20,6 +21,9 @@ class MockPortfolioRepository extends Mock implements PortfolioRepository {}
 class MockLearningRepository extends Mock implements LearningRepository {}
 
 class MockProjectionRepository extends Mock implements ProjectionRepository {}
+
+class MockAchievementsRepository extends Mock
+    implements AchievementsRepository {}
 
 const portfolioId = '9f1c2d3e-4b5a-4c6d-8e7f-a0b1c2d3e4f5';
 
@@ -55,6 +59,7 @@ class SignedIn {
       ),
     );
     when(() => auth.me()).thenAnswer((_) async => testUser);
+    when(() => achievements.list()).thenAnswer((_) async => const []);
     when(() => portfolios.primary()).thenAnswer((_) async => portfolio());
     when(() => goals.list()).thenAnswer(
       (_) async =>
@@ -70,6 +75,7 @@ class SignedIn {
   final portfolios = MockPortfolioRepository();
   final learning = MockLearningRepository();
   final projections = MockProjectionRepository();
+  final achievements = MockAchievementsRepository();
   final tokens = MemoryTokenStorage('valid-token');
 
   /// Подмены репозиториев данных (без auth).
@@ -78,6 +84,7 @@ class SignedIn {
     portfolioRepositoryProvider.overrideWithValue(portfolios),
     learningRepositoryProvider.overrideWithValue(learning),
     projectionRepositoryProvider.overrideWithValue(projections),
+    achievementsRepositoryProvider.overrideWithValue(achievements),
   ];
 
   List<Override> get overrides => [

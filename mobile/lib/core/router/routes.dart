@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/achievements/presentation/achievements_screen.dart';
 import '../../features/auth/presentation/auth_form_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
@@ -15,6 +15,7 @@ import '../../features/portfolio/presentation/contribute_screen.dart';
 import '../../features/portfolio/presentation/history_screen.dart';
 import '../../features/portfolio/presentation/portfolio_screen.dart';
 import '../../features/projection/presentation/projection_form_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/projection/presentation/projection_result_screen.dart';
 import '../widgets/home_shell.dart';
 
@@ -38,8 +39,7 @@ final List<RouteBase> appRoutes = [
       GoRoute(path: '/home', builder: (_, _) => const DashboardScreen()),
       GoRoute(path: '/portfolio', builder: (_, _) => const PortfolioScreen()),
       GoRoute(path: '/learning', builder: (_, _) => const LearningListScreen()),
-      for (final path in const ['/profile'])
-        GoRoute(path: path, builder: (_, _) => _Pending(path)),
+      GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
     ],
   ),
   GoRoute(path: '/goals', builder: (_, _) => const GoalsListScreen()),
@@ -70,18 +70,5 @@ final List<RouteBase> appRoutes = [
     path: '/learning/:id/result',
     builder: (_, s) => QuizResultScreen(id: s.pathParameters['id']!),
   ),
-  for (final path in const ['/achievements'])
-    GoRoute(path: path, builder: (_, _) => _Pending(path)),
+  GoRoute(path: '/achievements', builder: (_, _) => const AchievementsScreen()),
 ];
-
-/// Временный экран для ещё не реализованных маршрутов (заменяется в P7.7+).
-class _Pending extends StatelessWidget {
-  const _Pending(this.path);
-  final String path;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(),
-    body: Center(child: Text(path)),
-  );
-}
