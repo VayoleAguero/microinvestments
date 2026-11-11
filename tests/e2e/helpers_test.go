@@ -312,3 +312,22 @@ func waitReady(t *testing.T, wantCalc string) {
 	}
 	t.Fatalf("стенд не готов за 60 с (calculation=%s)", wantCalc)
 }
+
+// doContentType — POST с произвольным Content-Type (проверка строгого JSON).
+func (c *client) doContentType(t *testing.T, path, ct, body string) resp {
+	t.Helper()
+	req, err := http.NewRequest("POST", baseURL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Idempotency-Key", newKey())
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	return resp{Status: res.StatusCode, Header: res.Header, Body: raw}
+}
