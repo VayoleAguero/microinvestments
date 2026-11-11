@@ -6,9 +6,9 @@
 
 | Этап | Название | Статус | Дата | Тег | Блокеры |
 |---|---|---|---|---|---|
-| P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | блокеры окружения B-01, B-02 зафиксированы (влияют на следующие этапы) |
+| P0 | Аудит и каркас репозитория | PASS | 2026-11-11 | `p0-done` | — (B-01, B-02 зафиксированы в P0, оба закрыты 2026-11-11) |
 | P1 | Контракты и миграции | PASS | 2026-11-11 | `p1-done` | — (Compose-прогон `db-migrate` выполнен после закрытия B-01) |
-| P2 | Rust Calculation Service | PASS | 2026-11-11 | `p2-done` | — |
+| P2 | Rust Calculation Service | PASS | 2026-11-11 | `p2-done` | — (был PARTIAL до закрытия B-01) |
 | P3 | Go skeleton + auth | PASS | 2026-11-11 | `p3-done` | — |
 | P4 | Goals, portfolio, transactions | PASS | 2026-11-11 | `p4-done` | — |
 | P5 | Go ↔ Rust | PASS | 2026-11-11 | `p5-done` | — |
@@ -17,6 +17,8 @@
 | P8 | E2E, безопасность | NOT STARTED | | | |
 | P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
 | P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
+
+**Текущий этап:** P7 — первый этап не в PASS. Его зависимости P3–P6 в PASS, блокеры B-02 и B-03 закрыты. Последний коммит — `6695339` (`P6: отчёт этапа`, тег `p6-done`), `git status` чист. Сверено с `git log` и `git tag` 2026-11-11.
 
 ## Окружение
 
@@ -73,7 +75,8 @@
 | B-02 | Рабочий каталог в OneDrive и с кириллицей/пробелом в пути (`Рабочий стол`) | P7 (Flutter/Gradle на Windows не работают с не-ASCII путями), производительность сборок (синхронизация `target/`, `build/`) | Перенести репозиторий целиком (вместе с `.git`) в ASCII-путь вне OneDrive до начала P7 — решение за владельцем | CLOSED (2026-11-11: по решению владельца перенесён в `C:\Users\maxim\Desktop\microinvestments` через `robocopy /E` — 4340 файлов, 0 ошибок; `git status` чист, `git fsck` без ошибок; рабочий стол Windows по-прежнему перенаправлен в OneDrive, поэтому папка не видна на рабочем столе) |
 | B-03 | Android SDK/эмулятор не установлены | P7 | Установлены без GUI через `sdkmanager`, лицензии приняты, AVD создан | CLOSED |
 | B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
-| R-01 | Репозиторий только локальный, удалённого нет → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
+| R-01 | Репозиторий только локальный, удалённого нет (`git remote -v` пусто, проверено 2026-11-11) → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
+| R-02 | Windows Smart App Control время от времени блокирует только что собранные `*.test.exe` («An Application Control policy has blocked this file»); от прогона к прогону блокируются разные пакеты. Кроме того, `-race` на Windows без gcc не работает | P3–P9 (локальные `go test`) | Полные прогоны Go-тестов — в контейнере `golang:1.27.3` в сети `microinvest-test_default` (команда в `docs/TEST_REPORT.md` → P5/P6, описание в README); локально — повторный запуск | MITIGATED |
 
 ## Отчёты этапов
 
@@ -89,8 +92,9 @@
 - `docker --version` → 29.9.3; `docker info` → демон недоступен (B-01, нужна перезагрузка)
 - `git add --renormalize .` после `.gitattributes` → изменений нет; `git check-ignore .env` → игнорируется
 **Демонстрация:** `git log --oneline` — коммиты P0.1–P0.3; `type docs\adr\001-service-boundary.md`.
-**Коммиты:** `501b291` P0.1 служебные файлы; `352afb4` P0.2 README/AGENTS/аудит; `1c3b4e2` P0.3 ADR-001; отчёт этапа; тег `p0-done`.
+**Коммиты:** `501b291` P0.1 служебные файлы; `352afb4` P0.2 README/AGENTS/аудит; `1c3b4e2` P0.3 ADR-001; `080afce` P0: отчёт этапа; тег `p0-done`.
 **Остаточные дефекты/риски:** B-01 (Docker после перезагрузки) — блокирует Compose-проверки P1+; B-02 (путь с кириллицей/OneDrive) — блокирует P7, решение за владельцем; R-01 (нет удалённого репозитория для CI).
+**Дополнение (2026-11-11):** B-01 закрыт до P3 (Docker работает), B-02 закрыт в P4 (репозиторий перенесён в `C:\Users\maxim\Desktop\microinvestments`). Открытым остаётся только R-01.
 **Следующий этап:** P1
 
 ### Этап P1 — Контракты и миграции
@@ -99,7 +103,7 @@
 **Архитектурные изменения:** реализационные решения внесены в `docs/ARCHITECTURE.md` §4 (без изменения границ).
 **Команды проверки:** см. `docs/TEST_REPORT.md` → P1: up/down/up → 0; seed ×2 → 0; assert_seed → 0; assert_constraints 22/22 → 0; мутационный тест → 3 (ожидаемо); redocly lint → 0.
 **Демонстрация:** `powershell -File scripts/local-pg.ps1 reset-db` → `assert_seed: OK`, `assert_constraints: OK`.
-**Коммиты:** `afdedd4` P1.1 миграция; `c8adbc4` P1.2 seed и job; `4e7b175` P1.3 OpenAPI; `988451e` P1.4 контракт Rust и fixtures; P1.5 решения в ARCHITECTURE + отчёт; тег `p1-done`.
+**Коммиты:** `afdedd4` P1.1 миграция; `c8adbc4` P1.2 seed и job; `4e7b175` P1.3 OpenAPI; `988451e` P1.4 контракт Rust и fixtures; `ecae54c` P1.5 решения в ARCHITECTURE; `6d8b8bb` P1: отчёт этапа; тег `p1-done`.
 **Остаточные дефекты/риски:** `docker compose run db-migrate` не запускался (B-01); соответствие примеров схемам будет проверено контрактным тестом Go (P3); теги образов `migrate/migrate:v4.18.3`, `postgres:16.15-alpine` проверятся при первом `docker compose build`.
 **Дополнение (2026-11-11, после закрытия B-01):** `docker compose run --rm db-migrate` ×2 → 0, `assert_seed: OK`; теги базовых образов проверены сборкой.
 **Следующий этап:** P2
@@ -115,7 +119,7 @@
 - `cargo build --release` → 0; живой запуск на 127.0.0.1:18081: `POST /internal/v1/calculate` (golden 3) → 200, `estimated_final_value` "201.00", 2 точки; `initial_amount: 12.5` → 422; `--healthcheck` → 0 при работающем сервере, 1 после остановки; JSON-логи без тела запроса
 - `docker compose build db-migrate calculation-rust` → 0; контейнер `healthy`; `POST /internal/v1/calculate` из сети Compose → 200; порт не опубликован; `User=nonroot`, read-only rootfs, в env нет секретов; `docker compose stop` (SIGTERM) → exit 0, «stopped gracefully»; `docker compose run --rm db-migrate` ×2 → 0 (см. TEST_REPORT)
 **Демонстрация:** `cd services/calculation-rust && cargo test --all`.
-**Коммиты:** `dc1efe1` P2.1 каркас; `04f4aeb` P2.2 DTO/валидация; `027a98b` P2.3 прогноз + golden; `b4f0746` P2.4 HTTP API; `61ac6b6` P2.5 Docker/compose; отчёт.
+**Коммиты:** `dc1efe1` P2.1 каркас; `04f4aeb` P2.2 DTO/валидация; `027a98b` P2.3 прогноз + golden; `b4f0746` P2.4 HTTP API; `61ac6b6` P2.5 Docker/compose; `f3df843` P2: отчёт этапа (PARTIAL: Docker-проверки после B-01); `a1c39bf` P2: Docker-проверки после закрытия B-01, этап PASS; тег `p2-done` (аннотированный, указывает на `a1c39bf`).
 **Остаточные дефекты/риски:** нет.
 **Следующий этап:** P3
 
@@ -125,8 +129,8 @@
 **Архитектурные изменения:** нет. Отступление от структуры инструкции: пакет HTTP-слоя назван `httpx` (не `http`, чтобы не затенять stdlib), роутер — в `internal/server`.
 **Команды проверки:** см. `docs/TEST_REPORT.md` → P3: `gofmt -l` пусто; `go vet` → 0; `go test ./...` → 0 (26); `go test -tags=integration ./...` → 0 (35, 0 SKIP); `-race` в контейнере `golang:1.27.3` → 0; `docker compose up --build -d --wait` → 0; curl register/dup/login/me → 201/409/200/200; 6-я неверная попытка входа → 429; логи без пароля и токена; readyz при остановленном postgres → 503; старт без `JWT_SECRET` → exit 1; SIGTERM → exit 0.
 **Демонстрация:** `docker compose up --build -d --wait`, затем curl-сценарий из README («Что уже работает»).
-**Коммиты:** `5b1beed` P3.1 каркас и конфиг; `49c1fcf` P3.2 HTTP-слой; `3439fcd` P3.3 PostgreSQL и health; `d9753e1` P3.4 Argon2id; `1f18a30` P3.5 JWT и middleware; `822cda5` P3.6 register/login/me и rate limit; `acddb31` fix(P3) раздельные счётчики лимитера; `e7698a0` P3.7 Docker и compose; отчёт этапа; тег `p3-done`.
-**Остаточные дефекты/риски:** `-race` на Windows не работает без gcc (используется контейнер); полный контрактный тест примеров по JSON-схемам — P8; ограничения logout/XFF/in-memory лимитера описаны в `docs/SECURITY.md`; B-02 (путь в OneDrive с кириллицей) по-прежнему открыт — блокирует P7.
+**Коммиты:** `5b1beed` P3.1 каркас и конфиг; `49c1fcf` P3.2 HTTP-слой; `3439fcd` P3.3 PostgreSQL и health; `d9753e1` P3.4 Argon2id; `1f18a30` P3.5 JWT и middleware; `822cda5` P3.6 register/login/me и rate limit; `acddb31` fix(P3) раздельные счётчики лимитера; `e7698a0` P3.7 Docker и compose; `4a9a164` P3: отчёт этапа; тег `p3-done`.
+**Остаточные дефекты/риски:** `-race` на Windows не работает без gcc (используется контейнер); полный контрактный тест примеров по JSON-схемам — P8; ограничения logout/XFF/in-memory лимитера описаны в `docs/SECURITY.md`; B-02 (путь в OneDrive с кириллицей) по-прежнему открыт — блокирует P7 (закрыт позже, в P4).
 **Следующий этап:** P4
 
 ### Этап P4 — Цели, портфель, виртуальные взносы
@@ -135,7 +139,7 @@
 **Архитектурные изменения:** нет (границы прежние, Rust не вызывается). Решения 201/200, «текущий баланс», алгоритм идемпотентности и порядок проверок описаны в `docs/ARCHITECTURE.md` §4; отступления (`httpx`, портфели без сервисного слоя) — §5.
 **Команды проверки:** см. `docs/TEST_REPORT.md` → P4: `gofmt -l` пусто; `go vet` (+integration) → 0; `go test ./...` → 0 (39); `go test -tags=integration ./...` → 0 (69, 0 SKIP); конкурентные тесты ×30 → 0; `-race` в `golang:1.27.3` → 0; `grep float64` / `grep calculation` → пусто; redocly lint → 0; Compose + curl: 201 → 200 (тот же `id`) → 409 → 404, в БД 1 строка.
 **Демонстрация:** `docker compose up --build -d --wait`, затем curl-сценарий README «Что уже работает (после P4)»: повтор взноса с тем же `Idempotency-Key` → 200 и тот же `id`, другое тело → 409.
-**Коммиты:** `dcc2da0` P4.1 Kopecks; `376058c` P4.2 цели; `05f33d9` P4.3 портфели; `cfae918` P4.4 история; `0fe6599` P4.5 идемпотентный взнос; `d5e5491` P4.6 изоляция и конкурентность; отчёт этапа; тег `p4-done`.
+**Коммиты:** `dcc2da0` P4.1 Kopecks; `376058c` P4.2 цели; `05f33d9` P4.3 портфели; `cfae918` P4.4 история; `0fe6599` P4.5 идемпотентный взнос; `d5e5491` P4.6 изоляция и конкурентность; `fe941aa` P4: отчёт этапа; тег `p4-done`.
 **Остаточные дефекты/риски:** время в ответах — с точностью до секунды (порядок списков задаёт БД, это не влияет на корректность); агрегат `total_contributed` может превысить 12 целых цифр формата `MoneyOut` лишь после ~10⁶ максимальных взносов — допускается `ParseTotal`, контракт не расширялся (низкая); полный контрактный тест ответов по JSON-схемам — P8.
 **Следующий этап:** P5
 
@@ -145,7 +149,7 @@
 **Архитектурные изменения:** нет (граница ADR-001 прежняя). Решения о нормализации, проверке ответа, маппинге 422/502/503 и readiness — в `docs/ARCHITECTURE.md` §4.
 **Команды проверки:** см. `docs/TEST_REPORT.md` → P5: `gofmt -l` пусто; `go vet` (+integration) → 0; `go test ./...` → 0 (60); integration + `-race` в `golang:1.27.3` → 0 (97, 0 SKIP; golden end-to-end 11/11 + OUT_OF_RANGE + 22 invalid); Compose: прогноз 200 за 5–32 ms; `stop` → 503 за ~0.52 s; `pause` → 503 за ~2.01 s; goals/transactions/readyz работают; env Rust без секретов, порт не опубликован.
 **Демонстрация:** `docker compose up --build -d --wait`; `POST /api/v1/projections` с `{"initial_amount":"1500.00","periodic_contribution":"3000.00","months":36,"annual_rate_percent":"6.0000"}` → 200, 37 точек, `estimated_final_value` "119803.34"; `docker compose pause calculation-rust` → тот же запрос 503 через ~2 s, `POST …/transactions` → 201; `docker compose unpause calculation-rust`.
-**Коммиты:** `9de8ef9` P5.1 клиент; `bbffc31` P5.2 проверка контракта; `5cf2606` P5.3 маршрут; `8d916ac` P5.4 compose; `59d686c` P5.5 golden и отказ; отчёт этапа; тег `p5-done`.
+**Коммиты:** `9de8ef9` P5.1 клиент; `bbffc31` P5.2 проверка контракта; `5cf2606` P5.3 маршрут; `8d916ac` P5.4 compose; `59d686c` P5.5 golden и отказ; `7b69342` P5: отчёт этапа; тег `p5-done`.
 **Остаточные дефекты/риски:** на Windows Smart App Control эпизодически блокирует `*.test.exe` (окружение; обход — повтор или контейнер `golang:1.27.3`, описано в README); `goal_id: null` трактуется как отсутствие поля (низкая); замеры времени — единичные curl, нагрузочные p50/p95 — P9.
 **Следующий этап:** P6
 
@@ -155,7 +159,7 @@
 **Архитектурные изменения:** нет. Транзакция попытки (`SELECT users … FOR UPDATE` → `INSERT … ON CONFLICT DO NOTHING` → ответы → достижения) и использование `source_attempt_id` описаны в `docs/ARCHITECTURE.md` §4.
 **Команды проверки:** см. `docs/TEST_REPORT.md` → P6: `gofmt -l` пусто; `go vet` (+integration) → 0; `go test ./...` → 0; integration + `-race` в `golang:1.27.3` → 0 (111 PASS, 0 FAIL, 0 SKIP); негативная проверка — без `FOR UPDATE` параллельный тест падает; Compose: `grep -ic correct` по ответу модуля → 0, попытка 201 → повтор 200, прогресс 33 %, `FIRST_LESSON_PASSED` открыт.
 **Демонстрация:** зарегистрироваться; `GET /api/v1/learning/modules/10000000-0000-4000-8000-000000000001` (нет признаков правильности); `POST …/attempts` с `Idempotency-Key` и ответами из `contracts/fixtures/learning_answer_key.json` → 201 + `new_achievements:[FIRST_LESSON_PASSED]`, повтор → 200 с тем же списком; `GET /learning/progress` → 33; `GET /achievements`.
-**Коммиты:** `651c242` P6.1 чтение; `5a31945` P6.2 оценка; `b65e2c9` P6.3 попытки; `6f36290` P6.4 достижения и прогресс; `7676c1f` P6.5 integration; отчёт этапа; тег `p6-done`.
+**Коммиты:** `651c242` P6.1 чтение; `5a31945` P6.2 оценка; `b65e2c9` P6.3 попытки; `6f36290` P6.4 достижения и прогресс; `7676c1f` P6.5 integration; `6695339` P6: отчёт этапа; тег `p6-done`.
 **Остаточные дефекты/риски:** ответ с недопустимым вариантом при уже использованном ключе даёт 422, а не 409 (валидация до проверки ключа — сознательно, ключ ответов не раскрывается; низкая); статус `failed` модулю не присваивается (контракт: `not_started`/`passed`); Smart App Control на Windows — как в P5.
 **Следующий этап:** P7
 
@@ -169,3 +173,7 @@
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P3 | Go API: конфиг, HTTP-слой, PostgreSQL, Argon2id, JWT, register/login/me, rate limit, Docker, тесты | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P4 | Перенос репозитория из OneDrive (B-02); деньги в копейках, цели, портфели, история, идемпотентный взнос, тесты изоляции и конкурентности | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P5 | Клиент Rust с бюджетом 2 s и проверкой контракта, `POST /projections`, Compose, golden end-to-end, тесты и замеры отказа Rust | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | P6 | Учебные модули без ключей ответов, серверная оценка, идемпотентные попытки с блокировкой пользователя, достижения с `source_attempt_id`, прогресс, тесты параллельных сдач и изоляции | требуется |
+| 2026-11-11 | Claude Code (Claude Opus 5.5) | — | Сверка этого документа с `git log`/`git tag`: хэши коммитов отчётов, статус блокеров, риск R-02 | требуется |
+
+Примечание: для P1 и основной части P2 (`afdedd4`…`f3df843`) записей нет. В этих коммитах нет трейлера `Co-Authored-By`, поэтому исполнитель по репозиторию не установлен — владельцу нужно указать его вручную.
