@@ -10,6 +10,7 @@ import (
 	"microinvest/api/internal/config"
 	"microinvest/api/internal/goals"
 	"microinvest/api/internal/health"
+	"microinvest/api/internal/learning"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
 	"microinvest/api/internal/repository"
@@ -49,5 +50,6 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),
 		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
 		Projections:  projections.NewHandler(projections.NewService(calc, goalRepo)),
+		Learning:     learning.NewHandler(learning.NewRepository(db)),
 	}, nil
 }

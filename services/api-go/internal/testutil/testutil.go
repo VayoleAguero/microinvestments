@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +184,39 @@ func (r Response) ErrorCode(t testing.TB) (code, field string) {
 		field, _ = d["field"].(string)
 	}
 	return code, field
+}
+
+// forbiddenKeys — имена полей, появление которых в любом ответе API считается утечкой
+// ключа ответов или секрета (мастер-план §12).
+var forbiddenKeys = map[string]bool{
+	"is_correct": true, "correct": true, "correct_option_id": true, "answer": true,
+	"answer_key": true, "password_hash": true,
+}
+
+// AssertNoForbiddenKeys рекурсивно обходит JSON-ответ и падает, если встречает запрещённый ключ.
+func AssertNoForbiddenKeys(t testing.TB, body []byte) {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		t.Fatalf("response is not JSON: %s", body)
+	}
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, child := range x {
+				if forbiddenKeys[strings.ToLower(k)] {
+					t.Errorf("forbidden key %q at %s", k, path)
+				}
+				walk(path+"."+k, child)
+			}
+		case []any:
+			for i, child := range x {
+				walk(path+"["+strconv.Itoa(i)+"]", child)
+			}
+		}
+	}
+	walk("$", v)
 }
 
 // UniqueEmail — email, не пересекающийся с другими тестами.

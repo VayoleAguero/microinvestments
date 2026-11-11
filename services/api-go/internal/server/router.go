@@ -9,6 +9,7 @@ import (
 	"microinvest/api/internal/goals"
 	"microinvest/api/internal/health"
 	"microinvest/api/internal/httpx"
+	"microinvest/api/internal/learning"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
 	"microinvest/api/internal/transactions"
@@ -26,6 +27,7 @@ type Deps struct {
 	Portfolios   *portfolios.Handler
 	Transactions *transactions.Handler
 	Projections  *projections.Handler
+	Learning     *learning.Handler
 }
 
 // NewHandler возвращает корневой обработчик: RequestID → Recover → Logging → SecurityHeaders → mux.
@@ -66,6 +68,10 @@ func NewHandler(d Deps) http.Handler {
 	}
 	if d.Projections != nil && private != nil {
 		private("POST /api/v1/projections", d.Projections.Create)
+	}
+	if d.Learning != nil && private != nil {
+		private("GET /api/v1/learning/modules", d.Learning.ListModules)
+		private("GET /api/v1/learning/modules/{id}", d.Learning.GetModule)
 	}
 
 	// Всё неизвестное — 404 в едином формате ошибок.
