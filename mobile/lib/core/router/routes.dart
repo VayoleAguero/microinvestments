@@ -7,6 +7,7 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/goals/presentation/goal_form_screen.dart';
 import '../../features/goals/presentation/goals_list_screen.dart';
+import '../../features/portfolio/presentation/contribute_screen.dart';
 import '../../features/portfolio/presentation/history_screen.dart';
 import '../../features/portfolio/presentation/portfolio_screen.dart';
 import '../widgets/home_shell.dart';
@@ -36,13 +37,16 @@ final List<RouteBase> appRoutes = [
   ),
   GoRoute(path: '/goals', builder: (_, _) => const GoalsListScreen()),
   GoRoute(path: '/portfolio/history', builder: (_, _) => const HistoryScreen()),
+  GoRoute(
+    path: '/portfolio/contribute',
+    builder: (_, _) => const ContributeScreen(),
+  ),
   GoRoute(path: '/goals/new', builder: (_, _) => const GoalFormScreen()),
   GoRoute(
     path: '/goals/:id',
     builder: (_, s) => GoalFormScreen(id: s.pathParameters['id']),
   ),
   for (final path in const [
-    '/portfolio/contribute',
     '/projection',
     '/projection/result',
     '/achievements',
