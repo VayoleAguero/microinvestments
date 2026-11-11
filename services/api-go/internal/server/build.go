@@ -7,6 +7,7 @@ import (
 
 	"microinvest/api/internal/auth"
 	"microinvest/api/internal/config"
+	"microinvest/api/internal/goals"
 	"microinvest/api/internal/health"
 	"microinvest/api/internal/repository"
 	"microinvest/api/internal/users"
@@ -35,5 +36,6 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Tokens: tokens,
 		Auth:   auth.NewHandler(auth.NewService(userRepo, hasher, tokens, perKey, perIP)),
 		Users:  users.NewHandler(userRepo),
+		Goals:  goals.NewHandler(goals.NewService(goals.NewRepository(db))),
 	}, nil
 }

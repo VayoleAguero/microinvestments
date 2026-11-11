@@ -107,6 +107,18 @@ func (r Response) JSON(t testing.TB) map[string]any {
 // Do выполняет запрос. body: nil, string (как есть) или значение для json.Marshal.
 func (s *Server) Do(t testing.TB, method, path, token string, body any) Response {
 	t.Helper()
+	resp := s.DoWithHeaders(t, method, path, token, nil, body)
+	if t.Failed() && resp.Status == 0 {
+		t.FailNow()
+	}
+	return resp
+}
+
+// DoWithHeaders — как Do, с дополнительными заголовками (например, Idempotency-Key).
+// Можно вызывать из нескольких горутин: ошибки транспорта сообщаются через t.Error,
+// а результат — нулевой Response (Status == 0).
+func (s *Server) DoWithHeaders(t testing.TB, method, path, token string, headers map[string]string, body any) Response {
+	t.Helper()
 	var rd io.Reader
 	switch b := body.(type) {
 	case nil:
@@ -117,13 +129,15 @@ func (s *Server) Do(t testing.TB, method, path, token string, body any) Response
 	default:
 		buf, err := json.Marshal(b)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return Response{}
 		}
 		rd = bytes.NewReader(buf)
 	}
 	req, err := http.NewRequest(method, s.URL+path, rd)
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return Response{}
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -131,13 +145,31 @@ func (s *Server) Do(t testing.TB, method, path, token string, body any) Response
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := s.Client().Do(req)
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return Response{}
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
 	return Response{Status: resp.StatusCode, Header: resp.Header, Body: data}
+}
+
+// ErrorCode возвращает error.code и error.details.field ответа об ошибке.
+func (r Response) ErrorCode(t testing.TB) (code, field string) {
+	t.Helper()
+	e, ok := r.JSON(t)["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("no error object (%d): %s", r.Status, r.Body)
+	}
+	code, _ = e["code"].(string)
+	if d, ok := e["details"].(map[string]any); ok {
+		field, _ = d["field"].(string)
+	}
+	return code, field
 }
 
 // UniqueEmail — email, не пересекающийся с другими тестами.
