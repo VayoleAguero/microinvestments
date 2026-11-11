@@ -53,6 +53,17 @@ func Parse(s string) (Kopecks, error) {
 	return Kopecks(rub*100 + kop), nil
 }
 
+// outRe — формат MoneyOut контракта: ровно 2 знака после точки.
+var outRe = regexp.MustCompile(`^(0|[1-9][0-9]{0,11})\.[0-9]{2}$`)
+
+// ParseOut строго разбирает сумму в формате MoneyOut (ответы внутренних сервисов).
+func ParseOut(s string) (Kopecks, error) {
+	if !outRe.MatchString(s) {
+		return 0, ErrFormat
+	}
+	return Parse(s)
+}
+
 // totalRe — агрегат из PostgreSQL (`SUM(...)::numeric(16,2)::text`): до 14 целых цифр,
 // ровно 2 знака. 14 цифр + 2 знака помещаются в int64.
 var totalRe = regexp.MustCompile(`^(0|[1-9][0-9]{0,13})\.[0-9]{2}$`)
