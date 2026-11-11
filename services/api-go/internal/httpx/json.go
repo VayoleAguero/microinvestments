@@ -99,6 +99,24 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(buf)
 }
 
+// HeaderIdempotencyKey — заголовок ключа идемпотентности write-операций.
+const HeaderIdempotencyKey = "Idempotency-Key"
+
+// IdempotencyKey разбирает обязательный заголовок Idempotency-Key: ровно одно значение —
+// UUID в канонической форме (36 символов). Отсутствие или иной формат → 422
+// с details.field = "Idempotency-Key"; запись в БД при этом не выполняется.
+func IdempotencyKey(r *http.Request) (uuid.UUID, error) {
+	vals := r.Header.Values(HeaderIdempotencyKey)
+	if len(vals) != 1 {
+		return uuid.Nil, apperr.ValidationMsg(HeaderIdempotencyKey, "Нужен заголовок Idempotency-Key (UUID)")
+	}
+	id, err := uuid.Parse(vals[0])
+	if err != nil || len(vals[0]) != 36 || id == uuid.Nil {
+		return uuid.Nil, apperr.ValidationMsg(HeaderIdempotencyKey, "Idempotency-Key должен быть UUID")
+	}
+	return id, nil
+}
+
 // PathUUID разбирает UUID из параметра пути; невалидный -> 422 с именем параметра.
 func PathUUID(r *http.Request, name string) (uuid.UUID, error) {
 	raw := r.PathValue(name)

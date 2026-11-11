@@ -49,6 +49,40 @@ func TestParsePage(t *testing.T) {
 	}
 }
 
+func TestIdempotencyKey(t *testing.T) {
+	const valid = "6f1c2a7e-1d1b-4c55-9a51-2b3f4c5d6e7f"
+	cases := []struct {
+		values []string
+		ok     bool
+	}{
+		{[]string{valid}, true},
+		{[]string{"6F1C2A7E-1D1B-4C55-9A51-2B3F4C5D6E7F"}, true},
+		{nil, false},
+		{[]string{""}, false},
+		{[]string{"not-a-uuid"}, false},
+		{[]string{"{" + valid + "}"}, false},
+		{[]string{"urn:uuid:" + valid}, false},
+		{[]string{"6f1c2a7e1d1b4c559a512b3f4c5d6e7f"}, false},
+		{[]string{"00000000-0000-0000-0000-000000000000"}, false},
+		{[]string{valid, valid}, false},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(http.MethodPost, "/x", nil)
+		for _, v := range c.values {
+			r.Header.Add(HeaderIdempotencyKey, v)
+		}
+		_, err := IdempotencyKey(r)
+		if c.ok != (err == nil) {
+			t.Errorf("%q: err = %v", c.values, err)
+		}
+		if err != nil {
+			if ae, ok := apperr.As(err); !ok || ae.Kind != apperr.KindValidation || ae.Field != HeaderIdempotencyKey {
+				t.Errorf("%q: want 422 on Idempotency-Key, got %v", c.values, err)
+			}
+		}
+	}
+}
+
 func TestNewPageResponse(t *testing.T) {
 	page := Page{Limit: 2, Offset: 4}
 	r := NewPageResponse(page, []int{1, 2, 3})

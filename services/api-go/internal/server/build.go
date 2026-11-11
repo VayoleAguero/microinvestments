@@ -41,6 +41,6 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Goals:  goals.NewHandler(goals.NewService(goals.NewRepository(db))),
 
 		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),
-		Transactions: transactions.NewHandler(transactions.NewRepository(db)),
+		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
 	}, nil
 }

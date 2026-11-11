@@ -60,6 +60,7 @@ func NewHandler(d Deps) http.Handler {
 	}
 	if d.Transactions != nil && private != nil {
 		private("GET /api/v1/portfolios/{id}/transactions", d.Transactions.List)
+		private("POST /api/v1/portfolios/{id}/transactions", d.Transactions.Create)
 	}
 
 	// Всё неизвестное — 404 в едином формате ошибок.
