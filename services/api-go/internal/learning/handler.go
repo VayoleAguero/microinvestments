@@ -88,6 +88,7 @@ type attemptResponse struct {
 	CreatedAt       string           `json:"created_at"`
 	NewAchievements []earnedResponse `json:"new_achievements"`
 	Results         []QuestionResult `json:"results"`
+	Streak          AttemptStreak    `json:"streak"`
 }
 
 // CreateAttempt — POST /api/v1/learning/modules/{id}/attempts (идемпотентно по Idempotency-Key).
@@ -173,6 +174,7 @@ func toAttemptResponse(res AttemptResult) attemptResponse {
 		CreatedAt:       httpx.Timestamp(res.CreatedAt),
 		NewAchievements: earned,
 		Results:         nonNilResults(res.Results),
+		Streak:          res.Streak,
 	}
 }
 

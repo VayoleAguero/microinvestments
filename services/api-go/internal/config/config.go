@@ -31,6 +31,9 @@ type Config struct {
 	AuthRatePerMin int
 	Argon2         Argon2Params
 	LogLevel       string
+	// Now — часы сервиса (nil → time.Now). Не читается из окружения: подменяют только
+	// integration-тесты, чтобы проверять серию дней без ожидания полуночи.
+	Now func() time.Time
 }
 
 // Argon2Params — параметры Argon2id.

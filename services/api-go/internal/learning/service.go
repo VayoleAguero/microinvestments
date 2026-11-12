@@ -3,6 +3,7 @@ package learning
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -14,12 +15,15 @@ import (
 type Service struct {
 	repo        *Repository
 	awarder     Awarder
+	tracker     StreakTracker
 	passPercent int
+	now         func() time.Time
 }
 
-// NewService создаёт сервис; passPercent — PASS_PERCENT из конфигурации (по умолчанию 60).
-func NewService(repo *Repository, awarder Awarder, passPercent int) *Service {
-	return &Service{repo: repo, awarder: awarder, passPercent: passPercent}
+// NewService создаёт сервис; passPercent — PASS_PERCENT из конфигурации (по умолчанию 60),
+// now — часы (в проде time.Now; в тестах фиксированные, чтобы проверять границы суток).
+func NewService(repo *Repository, awarder Awarder, tracker StreakTracker, passPercent int, now func() time.Time) *Service {
+	return &Service{repo: repo, awarder: awarder, tracker: tracker, passPercent: passPercent, now: now}
 }
 
 // Submit оценивает и идемпотентно сохраняет попытку пользователя userID.
@@ -50,7 +54,8 @@ func (s *Service) Submit(ctx context.Context, userID, moduleID, key uuid.UUID, a
 		Passed:         isPassed(score, total, s.passPercent),
 		IdempotencyKey: key,
 		RequestHash:    attemptHash(userID, moduleID, answers),
-	}, s.awarder)
+		At:             s.now(),
+	}, s.awarder, s.tracker)
 	switch {
 	case err == nil:
 		res.Results = ak.results(answers)

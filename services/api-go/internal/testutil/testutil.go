@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -254,4 +255,39 @@ func MustRegister(t testing.TB, s *Server) (email, token string) {
 		t.Fatalf("register: no token: %s", resp.Body)
 	}
 	return email, tok
+}
+
+// Clock — управляемые часы для integration-тестов серии дней (config.Now).
+type Clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+// NewClock — часы, показывающие t.
+func NewClock(t time.Time) *Clock { return &Clock{t: t} }
+
+// Now — текущее время часов.
+func (c *Clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+// Set переводит часы на t.
+func (c *Clock) Set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = t
+}
+
+// Advance сдвигает часы на d.
+func (c *Clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// WithClock — mutate для NewTestServer: сервис берёт время из c.
+func WithClock(c *Clock) func(*config.Config) {
+	return func(cfg *config.Config) { cfg.Now = c.Now }
 }

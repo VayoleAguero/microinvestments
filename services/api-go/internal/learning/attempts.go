@@ -24,9 +24,23 @@ type Award struct {
 type Awarder interface {
 	// AwardForLessons выдаёт ещё не полученные достижения по числу пройденных модулей
 	// и возвращает только новые, помечая их source_attempt_id = attemptID.
-	AwardForLessons(ctx context.Context, tx *sql.Tx, userID, attemptID uuid.UUID) ([]Award, error)
+	// currentStreak — серия дней с учётом этой попытки (для достижений STREAK_*).
+	AwardForLessons(ctx context.Context, tx *sql.Tx, userID, attemptID uuid.UUID, currentStreak int) ([]Award, error)
 	// BySourceAttempt — достижения, ранее выданные попыткой (для идемпотентного повтора).
 	BySourceAttempt(ctx context.Context, tx *sql.Tx, attemptID uuid.UUID) ([]Award, error)
+}
+
+// AttemptStreak — серия в ответе на попытку (AttemptStreak в OpenAPI).
+type AttemptStreak struct {
+	CurrentStreak int  `json:"current_streak"`
+	ExtendedToday bool `json:"extended_today"`
+}
+
+// StreakTracker записывает день активности в транзакции попытки (реализация — internal/streak).
+type StreakTracker interface {
+	// OnAttempt вызывается после записи попытки: created — попытка новая (не повтор по ключу),
+	// at — время попытки (для повтора — исходной). Возвращает серию для ответа.
+	OnAttempt(ctx context.Context, tx *sql.Tx, userID, attemptID uuid.UUID, at time.Time, passed, created bool) (AttemptStreak, error)
 }
 
 // ErrIdempotencyConflict — ключ уже связан с попыткой с другими ответами или модулем.
@@ -44,6 +58,8 @@ type AttemptRow struct {
 	Passed         bool
 	IdempotencyKey uuid.UUID
 	RequestHash    string
+	// At — время попытки по часам сервиса (created_at и календарный день серии).
+	At time.Time
 }
 
 // AttemptResult — сохранённая попытка и выданные ею достижения.
@@ -55,6 +71,7 @@ type AttemptResult struct {
 	CreatedAt       time.Time
 	NewAchievements []Award
 	Created         bool
+	Streak          AttemptStreak
 	// Results — разбор ответов; заполняет Service.Submit из ключа и ответов запроса
 	// (при идемпотентном повторе ответы совпадают с сохранёнными — это проверено хэшем).
 	Results []QuestionResult
@@ -116,7 +133,7 @@ func (r *Repository) LoadKey(ctx context.Context, moduleID uuid.UUID) (answerKey
 //     3a. вставлено → ответы, при passed — достижения (только новые);
 //     3b. конфликт → прежняя попытка: другой request_hash → ErrIdempotencyConflict,
 //     тот же → прежний результат и те же new_achievements (по source_attempt_id).
-func (r *Repository) RecordAttempt(ctx context.Context, row AttemptRow, awarder Awarder) (AttemptResult, error) {
+func (r *Repository) RecordAttempt(ctx context.Context, row AttemptRow, awarder Awarder, tracker StreakTracker) (AttemptResult, error) {
 	var res AttemptResult
 	err := repository.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		var one int
@@ -129,11 +146,11 @@ func (r *Repository) RecordAttempt(ctx context.Context, row AttemptRow, awarder 
 		}
 
 		err = tx.QueryRowContext(ctx,
-			`INSERT INTO quiz_attempts (user_id, module_id, score, total, passed, idempotency_key, request_hash)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7)
+			`INSERT INTO quiz_attempts (user_id, module_id, score, total, passed, idempotency_key, request_hash, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 			 RETURNING id, created_at`,
-			row.UserID, row.ModuleID, row.Score, row.Total, row.Passed, row.IdempotencyKey, row.RequestHash,
+			row.UserID, row.ModuleID, row.Score, row.Total, row.Passed, row.IdempotencyKey, row.RequestHash, row.At,
 		).Scan(&res.AttemptID, &res.CreatedAt)
 		switch {
 		case err == nil:
@@ -146,8 +163,13 @@ func (r *Repository) RecordAttempt(ctx context.Context, row AttemptRow, awarder 
 					return fmt.Errorf("insert attempt answer: %w", err)
 				}
 			}
+			if tracker != nil {
+				if res.Streak, err = tracker.OnAttempt(ctx, tx, row.UserID, res.AttemptID, res.CreatedAt, row.Passed, true); err != nil {
+					return err
+				}
+			}
 			if row.Passed && awarder != nil {
-				if res.NewAchievements, err = awarder.AwardForLessons(ctx, tx, row.UserID, res.AttemptID); err != nil {
+				if res.NewAchievements, err = awarder.AwardForLessons(ctx, tx, row.UserID, res.AttemptID, res.Streak.CurrentStreak); err != nil {
 					return err
 				}
 			}
@@ -162,6 +184,11 @@ func (r *Repository) RecordAttempt(ctx context.Context, row AttemptRow, awarder 
 			}
 			if storedHash != row.RequestHash {
 				return ErrIdempotencyConflict
+			}
+			if tracker != nil {
+				if res.Streak, err = tracker.OnAttempt(ctx, tx, row.UserID, res.AttemptID, res.CreatedAt, res.Passed, false); err != nil {
+					return err
+				}
 			}
 			if awarder != nil {
 				if res.NewAchievements, err = awarder.BySourceAttempt(ctx, tx, res.AttemptID); err != nil {

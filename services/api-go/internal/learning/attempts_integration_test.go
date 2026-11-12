@@ -26,7 +26,7 @@ func TestAttemptScoringResultsAndReplay(t *testing.T) {
 		}
 		testutil.AssertNoForbiddenKeysOutside(t, r.Body, "results")
 		b := r.JSON(t)
-		if len(b) != 8 || b["score"] != float64(correct) || b["total"] != float64(questionsPerModule) || b["passed"] != wantPassed || b["module_id"] != m {
+		if len(b) != 9 || b["score"] != float64(correct) || b["total"] != float64(questionsPerModule) || b["passed"] != wantPassed || b["module_id"] != m {
 			t.Fatalf("%d/5: %s", correct, r.Body)
 		}
 		if _, ok := b["new_achievements"].([]any); !ok {
