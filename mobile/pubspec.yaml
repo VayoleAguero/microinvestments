@@ -72,6 +72,20 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Manrope (SIL OFL 1.1, assets/fonts/OFL.txt) — локально, без загрузки из сети. Статические
+  # начертания получены из официального variable-шрифта google/fonts: fonttools varLib.instancer.
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
+          weight: 800
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

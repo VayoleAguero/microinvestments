@@ -3,18 +3,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/router.dart';
+import 'core/theme/app_theme.dart';
 
-/// Тема Material 3: спокойная палитра без красно-зелёной «биржевой» подачи.
-ThemeData buildTheme(Brightness brightness) => ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: const Color(0xFF3F51B5),
-    brightness: brightness,
-  ),
-  inputDecorationTheme: const InputDecorationTheme(
-    border: OutlineInputBorder(),
-  ),
-);
+export 'core/theme/app_theme.dart' show buildTheme;
 
 const appLocalizationsDelegates = <LocalizationsDelegate<Object>>[
   GlobalMaterialLocalizations.delegate,
