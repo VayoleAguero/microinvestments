@@ -84,21 +84,23 @@ SignedIn richData() {
   );
   when(() => app.learning.progress())
       .thenAnswer((_) async => const LearningProgress(3, 2, 66));
-  when(() => app.learning.modules()).thenAnswer(
-    (_) async => const [
-      ModuleSummary(
-        id: m1,
-        title: 'Регулярные небольшие взносы и привычка копить',
-        order: 1,
-        passed: true,
+  when(() => app.learning.course()).thenAnswer(
+    (_) async => const Course([
+      CourseUnit(
+        id: 'u1',
+        title: 'Основы личных финансов и привычка копить',
+        description: 'Доходы, расходы, бюджет',
+        modules: [
+          ModuleSummary(
+            id: m1,
+            title: 'Регулярные небольшие взносы и привычка копить',
+            order: 1,
+            status: ModuleStatus.passed,
+          ),
+          ModuleSummary(id: 'm2', title: 'Сложный процент', order: 2),
+        ],
       ),
-      ModuleSummary(
-        id: 'm2',
-        title: 'Сложный процент',
-        order: 2,
-        passed: false,
-      ),
-    ],
+    ]),
   );
   when(() => app.learning.module(any()))
       .thenAnswer((_) async => module(passed: true));

@@ -10,11 +10,18 @@ import '../../support/harness.dart';
 
 const m1 = '10000000-0000-4000-8000-000000000001';
 
-ModuleDetail module({bool passed = false}) => ModuleDetail(
+ModuleDetail module({bool passed = false, bool locked = false}) => ModuleDetail(
   id: m1,
   title: 'Регулярные небольшие взносы',
   body: 'Регулярные взносы — это привычка откладывать фиксированную сумму.',
-  passed: passed,
+  status: passed
+      ? ModuleStatus.passed
+      : (locked ? ModuleStatus.locked : ModuleStatus.notStarted),
+  cards: const [
+    LessonCard(CardKind.text, 'Главное', 'Маленькая сумма каждый месяц.'),
+    LessonCard(CardKind.example, 'Пример', '500 ₽ в месяц — 6 000 ₽ за год.'),
+    LessonCard(CardKind.warning, 'Риск', 'Доходность не гарантирована.'),
+  ],
   questions: [
     for (var q = 1; q <= 3; q++)
       QuizQuestion('q$q', 'Вопрос $q?', [
@@ -27,13 +34,32 @@ AttemptResult attempt({
   int score = 3,
   bool passed = true,
   List<EarnedAchievement> earned = const [],
+  int selected = 1,
 }) => AttemptResult(
   attemptId: 'a1',
   score: score,
   total: 3,
   passed: passed,
   newAchievements: earned,
+  results: [
+    for (var q = 1; q <= 3; q++)
+      QuestionResult(
+        questionId: 'q$q',
+        selectedOptionId: 'q$q-o$selected',
+        correct: selected == 1,
+        correctOptionId: 'q$q-o1',
+        explanation: 'Пояснение $q',
+      ),
+  ],
 );
+
+/// Листает карточки урока до страницы теста.
+Future<void> nextToQuizPage(WidgetTester tester) async {
+  while (find.byKey(const Key('lesson-next')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('lesson-next')));
+    await tester.pumpAndSettle();
+  }
+}
 
 void main() {
   late SignedIn app;
@@ -42,15 +68,21 @@ void main() {
   setUp(() {
     app = SignedIn();
     keys = [];
-    when(() => app.learning.modules()).thenAnswer(
-      (_) async => const [
-        ModuleSummary(
-          id: m1,
-          title: 'Регулярные небольшие взносы',
-          order: 1,
-          passed: false,
+    when(() => app.learning.course()).thenAnswer(
+      (_) async => const Course([
+        CourseUnit(
+          id: 'u1',
+          title: 'Основы',
+          description: 'Первые шаги',
+          modules: [
+            ModuleSummary(
+              id: m1,
+              title: 'Регулярные небольшие взносы',
+              order: 1,
+            ),
+          ],
         ),
-      ],
+      ]),
     );
     when(() => app.learning.module(m1)).thenAnswer((_) async => module());
   });
@@ -66,10 +98,11 @@ void main() {
     );
     await tester.tap(find.text('Обучение').last);
     await tester.pumpAndSettle();
-    expect(find.text('Не начат'), findsOneWidget);
+    expect(find.textContaining('Доступен'), findsOneWidget);
     await tester.tap(find.byKey(const Key('module-$m1')));
     await tester.pumpAndSettle();
     expect(find.textContaining('привычка откладывать'), findsOneWidget);
+    await nextToQuizPage(tester);
     await tester.tap(find.byKey(const Key('start-quiz')));
     await tester.pumpAndSettle();
   }
@@ -133,24 +166,89 @@ void main() {
     },
   );
 
-  testWidgets('FAIL: без наград и без показа правильных ответов', (
+  testWidgets('FAIL: без наград, разбор с верными ответами и пояснениями', (
     tester,
   ) async {
     when(() => app.learning.submit(any(), any(), any()))
-        .thenAnswer((_) async => attempt(score: 1, passed: false));
+        .thenAnswer((_) async => attempt(score: 0, passed: false, selected: 2));
     await openQuiz(tester);
     await answerAll(tester, option: 2);
     await tester.tap(find.byKey(const Key('submit-quiz')));
     await tester.pumpAndSettle();
     expect(find.text('Тест пока не пройден'), findsOneWidget);
-    expect(find.text('Верных ответов: 1 из 3'), findsOneWidget);
+    expect(find.text('Верных ответов: 0 из 3'), findsOneWidget);
     expect(find.textContaining('Новые достижения'), findsNothing);
-    expect(
-      find.textContaining('Вариант'),
-      findsNothing,
-      reason: 'варианты/ответы не раскрываются',
+    // Разбор: правильный ответ раскрывается только после отправки, из ответа сервера.
+    final review = find.byKey(const Key('review-q1'));
+    await tester.scrollUntilVisible(
+      review,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
-    expect(find.textContaining('правильн'), findsNothing);
+    expect(
+      find.descendant(
+        of: review,
+        matching: find.text('Ваш ответ: Вариант 1.2'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: review,
+        matching: find.text('Верный ответ: Вариант 1.1'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: review, matching: find.text('Пояснение 1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('урок листается по карточкам; прогресс урока растёт', (
+    tester,
+  ) async {
+    await app.pump(tester, size: const Size(400, 900));
+    await tester.tap(find.text('Обучение').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('module-$m1')));
+    await tester.pumpAndSettle();
+    double progress() => tester
+        .widget<LinearProgressIndicator>(
+          find.byKey(const Key('lesson-progress')),
+        )
+        .value!;
+    expect(find.text('1 / 5'), findsOneWidget);
+    final start = progress();
+    await tester.tap(find.byKey(const Key('lesson-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('Маленькая сумма каждый месяц.'), findsOneWidget);
+    expect(progress(), greaterThan(start));
+    await tester.tap(find.byKey(const Key('lesson-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('Пример'), findsWidgets);
+    await tester.tap(find.byKey(const Key('lesson-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('Маленькая сумма каждый месяц.'), findsOneWidget);
+    await nextToQuizPage(tester);
+    expect(find.text('5 / 5'), findsOneWidget);
+    expect(find.byKey(const Key('start-quiz')), findsOneWidget);
+  });
+
+  testWidgets('заблокированный урок: читать можно, тест закрыт', (
+    tester,
+  ) async {
+    when(() => app.learning.module(m1))
+        .thenAnswer((_) async => module(locked: true));
+    await app.pump(tester, size: const Size(400, 900));
+    await tester.tap(find.text('Обучение').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('module-$m1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('привычка откладывать'), findsOneWidget);
+    await nextToQuizPage(tester);
+    expect(find.byKey(const Key('lesson-locked')), findsOneWidget);
+    expect(find.byKey(const Key('start-quiz')), findsNothing);
   });
 
   testWidgets(

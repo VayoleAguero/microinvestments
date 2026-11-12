@@ -67,7 +67,7 @@ class SignedIn {
     );
     when(() => learning.progress())
         .thenAnswer((_) async => const LearningProgress(3, 0, 0));
-    when(() => learning.modules()).thenAnswer((_) async => const []);
+    when(() => learning.course()).thenAnswer((_) async => const Course([]));
   }
 
   final auth = MockAuthRepository();

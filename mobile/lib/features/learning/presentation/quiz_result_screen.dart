@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../application/quiz_controller.dart';
+import '../data/learning_repository.dart';
 
-/// Результат попытки. Правильные ответы не показываются (их не знает и клиент).
+/// Результат попытки и разбор: по каждому вопросу ваш ответ, правильный и пояснение.
+/// Правильные ответы клиент узнаёт только из ответа сервера на уже отправленную попытку.
 class QuizResultScreen extends ConsumerWidget {
   const QuizResultScreen({super.key, required this.id});
 
@@ -14,6 +16,12 @@ class QuizResultScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final result = ref.watch(quizProvider(id)).result;
     final text = Theme.of(context).textTheme;
+    final questions = {
+      for (final q
+          in ref.watch(moduleProvider(id)).value?.questions ??
+              const <QuizQuestion>[])
+        q.id: q,
+    };
     if (result == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Результат')),
@@ -67,6 +75,13 @@ class QuizResultScreen extends ConsumerWidget {
                 subtitle: Text(a.description),
               ),
           ],
+          if (result.results.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text('Разбор ответов', style: text.titleMedium),
+            const SizedBox(height: 8),
+            for (final (i, r) in result.results.indexed)
+              _Review(index: i, result: r, question: questions[r.questionId]),
+          ],
           const SizedBox(height: 24),
           if (!result.passed)
             FilledButton(
@@ -87,6 +102,67 @@ class QuizResultScreen extends ConsumerWidget {
             child: const Text('К урокам'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Review extends StatelessWidget {
+  const _Review({
+    required this.index,
+    required this.result,
+    required this.question,
+  });
+
+  final int index;
+  final QuestionResult result;
+  final QuizQuestion? question;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final q = question;
+    final ok = result.correct;
+    return Card(
+      key: Key('review-${result.questionId}'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  ok ? Icons.check_circle : Icons.cancel_outlined,
+                  color: ok ? scheme.primary : scheme.error,
+                  semanticLabel: ok ? 'Верно' : 'Неверно',
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${index + 1}. ${q?.prompt ?? 'Вопрос'}',
+                    style: text.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (q != null) ...[
+              Text('Ваш ответ: ${q.labelOf(result.selectedOptionId)}'),
+              if (!ok)
+                Text(
+                  'Верный ответ: ${q.labelOf(result.correctOptionId)}',
+                  style: TextStyle(color: scheme.primary),
+                ),
+            ],
+            if (result.explanation.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(result.explanation, style: text.bodyMedium),
+            ],
+          ],
+        ),
       ),
     );
   }

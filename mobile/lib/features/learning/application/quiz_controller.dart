@@ -83,7 +83,7 @@ class QuizController extends Notifier<QuizState> {
       if (!ref.mounted) return;
       state = state.copyWith(submitting: false, result: result);
       ref
-        ..invalidate(modulesProvider)
+        ..invalidate(courseProvider)
         ..invalidate(moduleProvider(moduleId))
         ..invalidate(progressProvider)
         ..invalidate(achievementsProvider);

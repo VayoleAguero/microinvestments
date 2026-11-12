@@ -11,6 +11,7 @@ enum ApiErrorCode {
   notFound,
   conflict,
   idempotencyConflict,
+  moduleLocked,
   rateLimited,
   calculationUnavailable,
   outOfRange,
@@ -36,6 +37,7 @@ const _codes = {
   'NOT_FOUND': ApiErrorCode.notFound,
   'CONFLICT': ApiErrorCode.conflict,
   'IDEMPOTENCY_CONFLICT': ApiErrorCode.idempotencyConflict,
+  'MODULE_LOCKED': ApiErrorCode.moduleLocked,
   'RATE_LIMITED': ApiErrorCode.rateLimited,
   'CALCULATION_UNAVAILABLE': ApiErrorCode.calculationUnavailable,
   'OUT_OF_RANGE': ApiErrorCode.outOfRange,
@@ -150,6 +152,8 @@ class ApiError implements Exception {
     ApiErrorCode.calculationUnavailable => 'Расчёт временно недоступен',
     ApiErrorCode.idempotencyConflict =>
       'Операция с этим ключом уже была с другими данными',
+    ApiErrorCode.moduleLocked =>
+      serverMessage ?? 'Сначала пройдите предыдущий урок',
     ApiErrorCode.network || ApiErrorCode.timeout => 'Нет связи с сервером',
     ApiErrorCode.notFound => serverMessage ?? 'Не найдено',
     ApiErrorCode.conflict => serverMessage ?? 'Такие данные уже существуют',
