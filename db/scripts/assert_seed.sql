@@ -1,14 +1,28 @@
--- Проверки целостности учебного seed. Любое нарушение -> ошибка и ненулевой код psql.
+-- Проверки целостности учебного seed (курс E1). Любое нарушение -> ошибка и ненулевой код psql.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM learning_modules WHERE is_published) < 3 THEN
-        RAISE EXCEPTION 'seed: less than 3 published learning modules';
+    IF (SELECT count(*) FROM learning_units) < 5 THEN
+        RAISE EXCEPTION 'seed: less than 5 learning units';
+    END IF;
+
+    IF (SELECT count(*) FROM learning_modules WHERE is_published) < 17 THEN
+        RAISE EXCEPTION 'seed: less than 17 published learning modules';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM learning_modules WHERE is_published AND unit_id IS NULL) THEN
+        RAISE EXCEPTION 'seed: published module without unit';
     END IF;
 
     IF EXISTS (SELECT 1 FROM learning_modules m
                WHERE m.is_published
-                 AND (SELECT count(*) FROM quiz_questions q WHERE q.module_id = m.id) < 3) THEN
-        RAISE EXCEPTION 'seed: published module with fewer than 3 questions';
+                 AND (SELECT count(*) FROM lesson_cards c WHERE c.module_id = m.id) < 4) THEN
+        RAISE EXCEPTION 'seed: published module with fewer than 4 lesson cards';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM learning_modules m
+               WHERE m.is_published
+                 AND (SELECT count(*) FROM quiz_questions q WHERE q.module_id = m.id) < 5) THEN
+        RAISE EXCEPTION 'seed: published module with fewer than 5 questions';
     END IF;
 
     IF EXISTS (SELECT 1 FROM quiz_questions q
@@ -18,13 +32,34 @@ BEGIN
     END IF;
 
     IF EXISTS (SELECT 1 FROM quiz_questions q
-               WHERE (SELECT count(*) FROM quiz_options o WHERE o.question_id = q.id) < 2) THEN
-        RAISE EXCEPTION 'seed: question with fewer than 2 options';
+               WHERE (SELECT count(*) FROM quiz_options o WHERE o.question_id = q.id) NOT BETWEEN 3 AND 4) THEN
+        RAISE EXCEPTION 'seed: question with option count outside 3..4';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM quiz_questions q JOIN learning_modules m ON m.id = q.module_id
+               WHERE m.is_published AND btrim(q.explanation) = '') THEN
+        RAISE EXCEPTION 'seed: question without explanation';
+    END IF;
+
+    -- Порядок уроков сквозной и без пропусков: 1..N.
+    IF EXISTS (SELECT 1 FROM (
+                   SELECT display_order, row_number() OVER (ORDER BY display_order) AS rn
+                   FROM learning_modules WHERE is_published) s
+               WHERE s.display_order <> s.rn) THEN
+        RAISE EXCEPTION 'seed: published module display_order is not 1..N';
     END IF;
 
     IF (SELECT count(*) FROM achievement_definitions
-        WHERE code IN ('FIRST_LESSON_PASSED', 'THREE_LESSONS_PASSED')) <> 2 THEN
+        WHERE code IN ('FIRST_LESSON_PASSED', 'THREE_LESSONS_PASSED', 'HALF_COURSE', 'COURSE_COMPLETED')) <> 4 THEN
         RAISE EXCEPTION 'seed: required achievement definitions are missing';
+    END IF;
+
+    -- У каждого раздела есть достижение по правилу UNIT_COMPLETED_<SLUG> (internal/achievements).
+    IF EXISTS (SELECT 1 FROM learning_units u
+               WHERE NOT EXISTS (SELECT 1 FROM achievement_definitions d
+                                 WHERE d.code = 'UNIT_COMPLETED_' || upper(replace(u.slug, '-', '_'))
+                                   AND d.rule_type = 'UNIT_COMPLETED')) THEN
+        RAISE EXCEPTION 'seed: unit without UNIT_COMPLETED achievement';
     END IF;
 END $$;
 

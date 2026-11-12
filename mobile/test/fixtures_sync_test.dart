@@ -28,7 +28,7 @@ void main() {
       byQuestion[question] = m.group(1)!;
     }
 
-    expect(correct, hasLength(3));
+    expect(correct, hasLength(17));
     expect(learningModules, correct);
   });
 }
