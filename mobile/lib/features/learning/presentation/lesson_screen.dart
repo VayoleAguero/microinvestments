@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_section.dart';
+import '../../../core/widgets/progress_ring.dart';
 import '../application/quiz_controller.dart';
 import '../data/learning_repository.dart';
 
@@ -27,11 +31,13 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
     super.dispose();
   }
 
-  void _go(int page) => _pages.animateToPage(
-    page,
-    duration: const Duration(milliseconds: 250),
-    curve: Curves.easeOut,
-  );
+  void _go(int page) => MediaQuery.of(context).disableAnimations
+      ? _pages.jumpToPage(page)
+      : _pages.animateToPage(
+          page,
+          duration: Motion.medium,
+          curve: Motion.curve,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -51,9 +57,18 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
           final last = pages.length - 1;
           return Column(
             children: [
-              LinearProgressIndicator(
-                key: const Key('lesson-progress'),
-                value: (_page + 1) / pages.length,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.screen,
+                  Space.s,
+                  Space.screen,
+                  0,
+                ),
+                child: SegmentedProgress(
+                  key: const Key('lesson-progress'),
+                  total: pages.length,
+                  current: _page + 1,
+                ),
               ),
               Expanded(
                 child: PageView(
@@ -102,7 +117,7 @@ class _Scrollable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      ListView(padding: const EdgeInsets.all(16), children: children);
+      ListView(padding: const EdgeInsets.all(Space.screen), children: children);
 }
 
 class _IntroPage extends StatelessWidget {
@@ -130,11 +145,11 @@ class _IntroPage extends StatelessWidget {
 
 /// Иконка и подпись вида карточки.
 (IconData, String) cardKindStyle(CardKind kind) => switch (kind) {
-  CardKind.text => (Icons.article_outlined, 'Главное'),
-  CardKind.example => (Icons.calculate_outlined, 'Пример'),
-  CardKind.tip => (Icons.lightbulb_outline, 'Совет'),
-  CardKind.term => (Icons.menu_book_outlined, 'Термин'),
-  CardKind.warning => (Icons.warning_amber_outlined, 'Осторожно'),
+  CardKind.text => (Icons.article_rounded, 'Главное'),
+  CardKind.example => (Icons.calculate_rounded, 'Пример'),
+  CardKind.tip => (Icons.lightbulb_rounded, 'Совет'),
+  CardKind.term => (Icons.menu_book_rounded, 'Термин'),
+  CardKind.warning => (Icons.warning_amber_rounded, 'Осторожно'),
 };
 
 class _CardPage extends StatelessWidget {
@@ -146,38 +161,44 @@ class _CardPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final (icon, label) = cardKindStyle(card.kind);
-    final (bg, fg) = switch (card.kind) {
-      CardKind.warning => (scheme.errorContainer, scheme.onErrorContainer),
-      CardKind.tip => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
-      CardKind.example => (
-        scheme.secondaryContainer,
-        scheme.onSecondaryContainer,
+    final app = AppColors.of(context);
+    final (bg, fg, accent) = switch (card.kind) {
+      CardKind.text => (app.cardText, scheme.onSurface, scheme.primary),
+      CardKind.example => (app.cardExample, scheme.onSurface, scheme.secondary),
+      CardKind.tip => (app.cardTip, scheme.onSurface, scheme.primary),
+      CardKind.term => (app.cardTerm, scheme.onSurface, scheme.primary),
+      CardKind.warning => (
+        app.cardWarning,
+        app.onCardWarning,
+        app.onCardWarning,
       ),
-      CardKind.text ||
-      CardKind.term => (scheme.surfaceContainerHigh, scheme.onSurface),
     };
     return _Scrollable(
       children: [
-        Card(
+        AppCard(
           color: bg,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(icon, color: fg),
-                    const SizedBox(width: 8),
-                    Text(label, style: text.labelLarge?.copyWith(color: fg)),
-                  ],
+          padding: const EdgeInsets.all(Space.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: accent),
+                  const SizedBox(width: Space.s),
+                  Text(label, style: text.labelLarge?.copyWith(color: accent)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                card.title,
+                style: text.titleLarge?.copyWith(
+                  color: card.kind == CardKind.term ? accent : fg,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(height: 12),
-                Text(card.title, style: text.titleLarge?.copyWith(color: fg)),
-                const SizedBox(height: 12),
-                Text(card.body, style: text.bodyLarge?.copyWith(color: fg)),
-              ],
-            ),
+              ),
+              const SizedBox(height: 12),
+              Text(card.body, style: text.bodyLarge?.copyWith(color: fg)),
+            ],
           ),
         ),
       ],

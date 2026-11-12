@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../application/quiz_controller.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/celebration.dart';
+import '../../../core/widgets/progress_ring.dart';
+import '../../../core/widgets/streak_widgets.dart';
 import '../../streak/data/streak_repository.dart' show daysLabel;
 import '../data/learning_repository.dart';
 
@@ -37,14 +42,17 @@ class QuizResultScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Результат теста')),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(Space.xl),
         children: [
-          Icon(
-            result.passed ? Icons.school : Icons.menu_book_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.primary,
+          Center(
+            child: result.passed
+                ? Celebration(child: _ScoreRing(result: result))
+                : Padding(
+                    padding: const EdgeInsets.all(Space.l),
+                    child: _ScoreRing(result: result),
+                  ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.l),
           Text(
             result.passed ? 'Тест пройден' : 'Тест пока не пройден',
             key: const Key('quiz-verdict'),
@@ -63,11 +71,8 @@ class QuizResultScreen extends ConsumerWidget {
               key: const Key('quiz-streak'),
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.local_fire_department,
-                  color: Theme.of(context).colorScheme.tertiary,
-                ),
-                const SizedBox(width: 8),
+                StreakBadge(days: s.current),
+                const SizedBox(width: Space.s),
                 Flexible(
                   child: Text(
                     s.extendedToday
@@ -90,12 +95,31 @@ class QuizResultScreen extends ConsumerWidget {
           if (result.newAchievements.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text('Новые достижения', style: text.titleMedium),
+            const SizedBox(height: Space.s),
             for (final a in result.newAchievements)
-              ListTile(
+              AppCard(
                 key: Key('new-achievement-${a.code}'),
-                leading: const Icon(Icons.emoji_events_outlined),
-                title: Text(a.title),
-                subtitle: Text(a.description),
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderColor: Theme.of(context).colorScheme.primaryContainer,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.emoji_events_rounded,
+                      size: 36,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: Space.m),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(a.title, style: text.titleMedium),
+                          Text(a.description, style: text.bodyMedium),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
           ],
           if (result.results.isNotEmpty) ...[
@@ -189,4 +213,23 @@ class _Review extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Счёт крупно: кольцо доли верных ответов, внутри «N/M».
+class _ScoreRing extends StatelessWidget {
+  const _ScoreRing({required this.result});
+
+  final AttemptResult result;
+
+  @override
+  Widget build(BuildContext context) => ProgressRing(
+    value: result.total == 0 ? 0 : result.score / result.total,
+    size: 112,
+    stroke: 10,
+    semanticsLabel: 'Верных ответов',
+    center: Text(
+      '${result.score}/${result.total}',
+      style: Theme.of(context).textTheme.headlineSmall,
+    ),
+  );
 }

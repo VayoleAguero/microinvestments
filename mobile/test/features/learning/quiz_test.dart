@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:microinvest_edu/core/network/api_error.dart';
 import 'package:microinvest_edu/core/network/idempotency.dart';
+import 'package:microinvest_edu/core/widgets/progress_ring.dart';
 import 'package:microinvest_edu/features/learning/data/learning_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -219,11 +220,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('module-$m1')));
     await tester.pumpAndSettle();
-    double progress() => tester
-        .widget<LinearProgressIndicator>(
-          find.byKey(const Key('lesson-progress')),
-        )
-        .value!;
+    int progress() => tester
+        .widget<SegmentedProgress>(find.byKey(const Key('lesson-progress')))
+        .current;
     expect(find.text('1 / 5'), findsOneWidget);
     final start = progress();
     await tester.tap(find.byKey(const Key('lesson-next')));
