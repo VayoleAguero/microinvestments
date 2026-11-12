@@ -252,3 +252,25 @@
 | В генерируемом seed не было `;` после вставки карточек | `db-migrate` на тестовом стенде | `cmd/coursegen` |
 | При переходе урок → урок оставалась последняя страница карточек предыдущего урока | Flutter integration test на эмуляторе (урок 2) | `ValueKey` по id в маршруте и widget-тест |
 | `LinearProgressIndicator` с `semanticsValue` внутри `PageView` вызывал assert семантики в flutter_test | widget-тесты | semantics-параметры убраны, страница показана текстом «N / M» |
+
+## E2 — стрик обучения (2026-11-12)
+
+| Команда | Код | Время | Результат |
+|---|---|---|---|
+| `go test ./internal/streak/` (контейнер `golang:1.27.4`) | 0 | <1 s | серия до сегодня/вчера, разрыв, граница месяца; 20:59 UTC = 12.11 в Москве и 13.11 во Владивостоке; проверка поясов (`Local`, пустой, `../etc/passwd` отклоняются) |
+| `migrate up` / `down 1` → `up` на тестовом стенде, `assert_constraints` | 0 | — | 32 случая OK (в т.ч. день с чужой попыткой и повтор `first_attempt_id` отклоняются) |
+| `make test-integration` (`-race`) | 0 | ~1 мин | `learning`: 3 дня подряд → `STREAK_3`, пропуск → 0 и longest 3, «вчера» → `today_completed=false`, FAIL не засчитывает, две попытки за день → 1 строка, повтор по ключу на следующий день → тот же streak, 23:59/00:01 МСК vs Владивосток, 10 параллельных → 1 день и одна `extended_today`, изоляция; `users`: `PATCH /me` (валидация, лимит 24 ч по фиксированным часам, `Retry-After: 82800`, 5 параллельных смен → одна успешная) |
+| `go test -tags=integration -race -count=30 -run 'TestStreakConcurrentSameDay\|TestStreakSameDayFailedAndReplay' ./internal/learning/` | 0 | 42 s | 30/30 |
+| `make test-contract`; redocly lint | 0 / 0 | <1 s | examples соответствуют схемам; описание валидно |
+| `make test-e2e-docker` | 0 | 24 s | 19/19 PASS; новый `TestE2_StreakAfterLesson`; при остановленном Rust стрик работает (`checkCoreWorks`) |
+| `make smoke` / `make acceptance` / `make verify-no-secrets` | 0 / 0 / 0 | 6 s / 12 s / — | OK |
+| Основной стенд (distroless): `PATCH /api/v1/me {"time_zone":"Asia/Vladivostok"}` | — | — | 200, `time_zone` в ответе; `/learning/streak` считает в этом поясе |
+| `flutter analyze` / `flutter test` | 0 / 0 | 32 s | без замечаний / 121 passed |
+| `flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080` | 1 → 0 | 01:15 | 1-й прогон: регистрация 500 — Go 11 s не мог разрешить `postgres` во время загрузки эмулятора (B-04); повтор без изменений кода → All tests passed, «Серия: 1 день подряд», на главной «1 день / Сегодня занятие выполнено»; эмулятор (GMT) вызвал `PATCH /me` → 200 |
+| `make load-test` (опционально) | 124 | 580 s (тайм-аут) | A: 3 прогона, p95 7,19–7,27 мс, 100 % проверок (P9: 6,7–7,2 мс); B/C не завершились; сырые данные P9 восстановлены из Git |
+
+Найдено и исправлено:
+
+| Дефект | Как найден | Исправление |
+|---|---|---|
+| Подсказка «серию из 3 дня» — неверный падеж | widget-тест | текст «Серия: N дней подряд. Пройдите урок сегодня, чтобы её сохранить» |

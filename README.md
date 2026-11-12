@@ -99,9 +99,12 @@ M=10000000-0000-4000-8000-000000000004                     # первый уро
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/modules/$M   # карточки, вопросы и варианты (id, label)
 curl -s -H "Authorization: Bearer <token>" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
   -d '{"answers":[{"question_id":"<qid>","option_id":"<oid>"}, …]}' \
-  localhost:8080/api/v1/learning/modules/$M/attempts       # 201 {score,total,passed,new_achievements,results}; повтор → 200; закрытый урок → 409 MODULE_LOCKED
+  localhost:8080/api/v1/learning/modules/$M/attempts       # 201 {score,total,passed,new_achievements,results,streak}; повтор → 200; закрытый урок → 409 MODULE_LOCKED
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/progress   # {"passed_modules":1,"total_modules":17,"progress_percent":5,…}
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/achievements
+# серия дней (E2): день засчитывается за успешный тест по поясу пользователя (по умолчанию Europe/Moscow)
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/streak   # {current_streak,longest_streak,today_completed,week[7],…}
+curl -s -X PATCH -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \n  -d '{"time_zone":"Asia/Vladivostok"}' localhost:8080/api/v1/me   # не чаще раза в 24 ч, иначе 429 TIME_ZONE_CHANGE_LIMIT
 ```
 
 Выход из аккаунта выполняется на клиенте (удаление токена); выданный токен действует до `exp` (15 минут) — см. [`docs/SECURITY.md`](docs/SECURITY.md).

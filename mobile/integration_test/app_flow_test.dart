@@ -201,6 +201,8 @@ void main() {
           find.byKey(const Key('new-achievement-FIRST_LESSON_PASSED')),
           findsOneWidget,
         );
+        // Первый урок за день начинает серию (E2).
+        expect(find.text('Серия: 1 день подряд'), findsOneWidget);
         await shot('11_quiz_result_first_achievement');
       }
       if (n == 3) {
@@ -230,6 +232,11 @@ void main() {
       ),
       findsOneWidget,
     );
+    // Серия: сегодня засчитано (день считает сервер по поясу пользователя).
+    await tapVisible(find.byKey(const Key('streak-hint')));
+    expect(find.byKey(const Key('streak-current')), findsOneWidget);
+    expect(find.text('1 день'), findsOneWidget);
+    expect(find.text('Сегодня занятие выполнено'), findsOneWidget);
     await shot('13_dashboard_final');
   });
 }
