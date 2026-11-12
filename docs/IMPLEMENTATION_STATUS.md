@@ -15,13 +15,13 @@
 | P6 | Learning + achievements | PASS | 2026-11-11 | `p6-done` | — |
 | P7 | Flutter | PASS | 2026-11-11 | `p7-done` | — |
 | P8 | E2E, безопасность | PASS | 2026-11-11 | `p8-done` | — (мобильный E2E — в P7.13, пройден) |
-| P9 | CI, замеры, релиз | NOT STARTED | | | B-04 |
+| P9 | CI, замеры, релиз | PASS | 2026-11-12 | `p9-done` | R-01 (CI на сервере не запускался — нет удалённого репозитория), R-02 |
 | E1 | Курс финансовой грамотности (доработка) | NOT STARTED | | | |
 | E2 | Стрик обучения (доработка) | NOT STARTED | | | |
 | E3 | Зелёный современный дизайн (доработка) | NOT STARTED | | | |
 | P10 | Приёмка, материалы ВКР | NOT STARTED | | | |
 
-**Текущий этап:** P9 — NOT STARTED. P1–P8 в PASS: B-05 закрыт, сценарий P7.13 пройден на эмуляторе против реального Compose, скриншоты в `docs/screenshots/`. Сверено с `git log` 2026-11-11.
+**Текущий этап:** E1 — NOT STARTED. P0–P9 в PASS (P9 закрыт 2026-11-12; CI описан, но на сервере не запускался — R-01). Далее доработки E1 → E2 → E3, затем P10.
 
 ## Окружение
 
@@ -43,7 +43,7 @@
 | Инструмент | Требуется | Фактически | Статус | Как установлен |
 |---|---|---|---|---|
 | Git | любая актуальная | 2.56.0.windows.4 | OK | `winget install Git.Git` |
-| Go | ≥ 1.22 | go1.27.3 windows/amd64 | OK | `winget install GoLang.Go` |
+| Go | ≥ 1.22 | go1.27.4 windows/amd64 (обновлён 2026-11-12, P9) | OK | `winget install GoLang.Go` / `winget upgrade GoLang.Go` |
 | Rust (rustup) | stable | rustup 1.29.3; rustc/cargo 1.99.1, `stable-x86_64-pc-windows-msvc` | OK | `winget install Rustlang.Rustup` |
 | VS Build Tools (C++ для линковки Rust MSVC) | VC Tools x64 | 17.14.44 | OK | `winget install Microsoft.VisualStudio.2022.BuildTools` (workload VCTools) |
 | Docker Desktop | Compose v2 | Docker 29.9.3 (демон работает), Compose v5.7.0 | OK | `winget install Docker.DockerDesktop` |
@@ -80,7 +80,7 @@
 | B-03 | Android SDK/эмулятор не установлены | P7 | Установлены без GUI через `sdkmanager`, лицензии приняты, AVD создан | CLOSED |
 | B-04 | 7.8 ГБ RAM: Docker (Postgres+Go+Rust) + Android-эмулятор + Gradle одновременно будут на пределе | P7–P9 (замеры производительности) | Создан `%USERPROFILE%\.wslconfig` (`memory=4GB`, `swap=4GB`); эмулятор запускать с 2 ГБ RAM; нагрузочные тесты — без эмулятора; указать в отчёте | MITIGATED |
 | R-01 | Репозиторий только локальный, удалённого нет (`git remote -v` пусто, проверено 2026-11-11) → CI (P9) на сервере не запустится | P9 | Решение владельца о публикации; иначе `scripts/ci-local.sh` | RISK |
-| R-02 | Windows Smart App Control время от времени блокирует только что собранные `*.test.exe` («An Application Control policy has blocked this file»); от прогона к прогону блокируются разные пакеты. Кроме того, `-race` на Windows без gcc не работает | P3–P9 (локальные `go test`) | Полные прогоны Go-тестов — в контейнере `golang:1.27.3` в сети `microinvest-test_default` (команда в `docs/TEST_REPORT.md` → P5/P6, описание в README); локально — повторный запуск | MITIGATED |
+| R-02 | Windows Smart App Control время от времени блокирует только что собранные `*.test.exe` («An Application Control policy has blocked this file»); от прогона к прогону блокируются разные пакеты. Кроме того, `-race` на Windows без gcc не работает | P3–P9 (локальные `go test`) | Полные прогоны Go-тестов — в контейнере `golang:1.27.4` в сети `microinvest-test_default` (команда в `docs/TEST_REPORT.md` → P5/P6, описание в README); локально — повторный запуск | MITIGATED |
 | B-05 | На диске C: свободно 3,2 ГБ (238 ГБ, занято 99 %). Эмулятор отказывается стартовать: «FATAL | Not enough space to create userdata partition. Available: 3181.28 MB …, need 12288.00 MB» (AVD `microinvest_api35`, раздел данных 10G) | P7.13 (интеграционный тест на эмуляторе, скриншоты), DoD P7 «сценарий на эмуляторе» | Освободить на C: ≥ 13 ГБ (или ≥ 5 ГБ и запускать с `-partition-size 2048`) — что удалять, решает владелец; затем: `emulator -avd microinvest_api35 -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect` → `cd mobile && flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080`. Запуск на Windows desktop не годится: нет `windows/` и R-02 (Smart App Control) | CLOSED (2026-11-11: освобождено место — удалены `mobile/build`, `target/` Rust, кэш Go, Docker build cache; эмулятор сам выбирает раздел данных 6 ГБ; при 7,8 ГБ RAM — Gradle `-Xmx2g`, эмулятор `-memory 1536 -no-window`. `flutter drive` зависал на ожидании расширения драйвера → прогон `flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080`, скриншоты — `scripts/extract-screenshots.sh`; результат — All tests passed, 13 скриншотов) |
 
 ## Отчёты этапов
@@ -188,6 +188,16 @@
 **Остаточные дефекты/риски:** дефектов в Go API и Rust не найдено; найденные дефекты скриптов (кириллица в curl на Windows, ложный PASS черновика verify-no-secrets) исправлены до/в коммитах этапа; окно «ответ потерян после COMMIT» на быстром стенде e2e не достигается — покрыто P4 `TestLostResponseRetry`; e2e запускаются на хосте и могут быть заблокированы Smart App Control (R-02, повтор); release-APK — в P9; мобильный E2E — B-05.
 **Следующий этап:** P9
 
+### Этап P9 — CI/CD, измерения производительности, релизная сборка
+**Статус:** PASS (CI на сервере не запускался — R-01; все job'ы прогнаны локально по частям, см. ниже)
+**Реализовано:** закрепление версий (Go 1.27.4 в `go.mod` всех модулей, `rust-toolchain.toml` 1.99.1 + `Cargo.lock`, Flutter 3.47.9 в `pubspec.yaml`, образы по точным тегам, distroless по digest); `compose.yaml` production-like (наружу только `8080`, Rust и PostgreSQL без `ports`, read-only, `no-new-privileges`) + `compose.dev.yaml`; цели `make up/up-dev/down/ps/logs/destroy-volumes CONFIRM=yes`; `.github/workflows/ci.yml` — 9 job'ов (§4 инструкции); `tests/contract` — проверка `contracts/examples` по схемам; `scripts/ci-local.sh`; `scripts/load_test.sh`, `scripts/load/scenarios.js`, `scripts/load_summary.sh`; `docs/performance/` (README + raw); `docs/RUNBOOK.md`; проверка release-APK.
+**Архитектурные изменения:** нет.
+**Команды проверки:** см. `docs/TEST_REPORT.md` → P9. Кратко: `make load-test` → 0 (A/B/C × 3 + D, 100 % успешных check, p95 A ≤ 7,2 мс, B ≤ 5,7 мс, C ≤ 11,1 мс; D — 503 у прогнозов, цели 200); release-APK (`https://`) → 0, `usesCleartextTraffic="false"`; debug-APK через `adb install` → вход и загрузка главной против `make up`; `verify-no-secrets` → OK; `make ci-local` (2026-11-12) — contract-lint, go-lint-test, go-integration PASS, затем процесс остановлен из-за нехватки RAM; оставшиеся job'ы прогнаны отдельно: Rust в контейнере `rust:1.99.1` (fmt/clippy/35 тестов) → 0, Flutter format/analyze/109 тестов → 0, `make smoke` → 0, `make acceptance` → 0; security и android-build — PASS при коммите P9.5.
+**Демонстрация:** `make up && curl -s localhost:8080/readyz`; `docs/performance/README.md`; `docs/screenshots/p9_debug_apk_dashboard.png`.
+**Коммиты:** `3be8d97` P9.1 версии; `52806be` P9.2 compose; `5d0ec36` P9.3 CI линтеры/тесты; `ee98dd9` P9.4 CI образы/интеграция; `ec63e8d` fix(P9) Go 1.27.4 (GO-2026-6859); `2f635aa` P9.5 CI аудит/APK; `ee28ad0` P9.6 скрипт нагрузки; `07c5fb8` P9.7 результаты замеров; `f9a56be` P9.8 release-APK и RUNBOOK; P9: отчёт этапа; тег `p9-done`.
+**Остаточные дефекты/риски:** R-01 — CI на GitHub не запускался, badge не добавлен; R-02 — на финальном прогоне Smart App Control стабильно блокировал Go-тулчейн на хосте (`asm.exe`/`link.exe`, «Application Control policy has blocked this file»), поэтому `make test-e2e` 2026-11-12 **НЕ ЗАПУСКАЛСЯ** (последний зелёный прогон — P8, 18 PASS; Go-код API с тех пор не менялся, кроме версии Go); при отказе Rust прогноз отвечает 503 через ~500 мс (DialTimeout) — пропускная способность прогнозов в отказе 20 RPS, предложен circuit breaker (не реализован); первый вход после простоя на 8 ГБ RAM с эмулятором — до 10 с (swap, B-04), описано в RUNBOOK; Docker Desktop однажды завис во время нагрузочного теста — перезапущен, прогон повторён целиком.
+**Следующий этап:** E1
+
 ## Журнал применения ИИ
 
 | Дата | Инструмент / модель | Этап | Что сделано | Проверка человеком |
@@ -202,5 +212,7 @@
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | — | Сверка этого документа с `git log`/`git tag`: хэши коммитов отчётов, статус блокеров, риск R-02 | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P7 | Flutter-клиент (P7.1–P7.13): конфиг и сеть, хранение токена, роутинг, деньги строкой, экраны, взнос с Idempotency-Key, прогноз, обучение, достижения, профиль, адаптивность; интеграционный тест на эмуляторе (пройден), сборка скриншотов из лога, подбор памяти Gradle/эмулятора под 7,8 ГБ RAM | требуется |
 | 2026-11-11 | Claude Code (Claude Opus 5.5) | P8 | Тестовый стенд и Makefile, smoke и приёмка, 18 e2e-сценариев безопасности/идемпотентности/отказов, проверка секретов, модель угроз и чек-лист §12 | требуется |
+| 2026-11-11/12 | Claude Code (Claude Opus 5.5) | P9 | Закрепление версий, compose prod/dev, CI (9 job'ов), нагрузочный тест k6 и отчёт, проверка release-APK, RUNBOOK; восстановление после зависания Docker Desktop | требуется |
+| 2026-11-12 | Claude Code (Claude Opus 5.5) | E1–E3 (план) | Инструкции доработок по заказу владельца: курс финграмотности, стрик, зелёный дизайн | требуется |
 
 Примечание: P1 (`afdedd4`…`6d8b8bb`) и основную часть P2 (`dc1efe1`…`f3df843`) выполнил владелец репозитория (maxim) самостоятельно — со слов владельца, 2026-11-11. Поэтому записей о применении ИИ для этих коммитов нет, и трейлера `Co-Authored-By` в них тоже нет.

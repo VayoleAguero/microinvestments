@@ -194,6 +194,36 @@
 
 Дефектов в Go API и Rust e2e-прогоны не выявили. Мобильный E2E (P7.13, эмулятор) — **НЕ ЗАПУСКАЛОСЬ**: блокер B-05 (нет места на диске).
 
+## P9 — CI, замеры, релизная сборка (2026-11-12)
+
+Окружение: то же, что P8; Go обновлён до 1.27.4 (`winget upgrade GoLang.Go`, после GO-2026-6859). Команды — из корня репозитория в Git Bash.
+
+| Команда | Exit | Время | Результат |
+|---|---|---|---|
+| `grep -rn ':latest' compose*.yaml .github` | 1 | — | совпадений нет |
+| `make up` + `docker ps` | 0 | ~1 min | `api-go 0.0.0.0:8080->8080`, `calculation-rust 8081/tcp`, `postgres 5432/tcp` (без проброса); `/readyz` → ready |
+| `make load-test` | 0 | 16 min | A/B/C × 3 × 60 s × 10 VU + D; все check 100 %; таблица и выводы — `docs/performance/README.md` |
+| `flutter build apk --release --dart-define=API_BASE_URL=https://api.example.invalid` | 0 | 225 s | 53.2 MB; merged manifest (оба файла `release`) — `usesCleartextTraffic="false"`, `"true"` нет; debug network config в release не попадает |
+| `flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8080` + `adb install -r` | 0 | 39 s | эмулятор `microinvest_api35`; вход через UI → Go: `POST /auth/login 200`, `GET /portfolios`, `/goals`, `/learning/progress`, `/portfolios/{id}` → 200; скриншот `docs/screenshots/p9_debug_apk_dashboard.png` |
+| `bash scripts/verify-no-secrets.sh` | 0 | 9 s | Git, логи стенда, debug- и release-APK — OK |
+| `make ci-local` | — | ~10 min | contract-lint PASS, go-lint-test PASS (10 пакетов + `-race`), go-integration PASS (13 пакетов); rust-lint-test — FAIL окружения (Smart App Control, `os error 4551` на build-скрипте `zmij`, R-02); flutter-check — format/analyze OK, затем процесс **остановлен системой из-за нехватки RAM** (не провал проверок); docker-build, integration, security, android-build в этом запуске НЕ ЗАПУСКАЛИСЬ |
+| Rust в контейнере `rust:1.99.1-slim-bookworm` (`cargo fmt --check`, `clippy -D warnings`, `cargo test --all --locked`) | 0 | ~4 min | 35 passed (17 unit, 4 golden, 11 HTTP, 3 property) |
+| `dart format --set-exit-if-changed .`, `flutter test` | 0 | 40 s | 109 passed |
+| `make test-stand && make smoke && make acceptance` | 0 | 3 s / 11 s | `SMOKE OK`, `ACCEPTANCE OK (шаги 3–14)` |
+| `make test-e2e` | 1 | — | **НЕ ЗАПУСКАЛОСЬ** по существу: компиляция тестов на хосте блокируется Smart App Control (`link.exe` из toolchain в кэше модулей, после установки Go 1.27.4 — `asm.exe`), 8 повторов. Последний зелёный прогон — P8 (18 PASS) |
+| security (`govulncheck`, `cargo audit`, `gitleaks`), android-build | 0 | — | прогнаны при коммите P9.5 (`2f635aa`): 0 достижимых уязвимостей, 0 advisories, no leaks; APK без секретов |
+
+**CI на сервере НЕ ЗАПУСКАЛСЯ** (R-01: удалённого репозитория нет). Badge не добавлен.
+
+**Найдено в P9:**
+
+| # | Наблюдение | Серьёзность | Статус |
+|---|---|---|---|
+| 1 | GO-2026-6859 в `net/http` go1.27.3 (достижимая) | высокая | исправлено: Go 1.27.4 (`ec63e8d`) |
+| 2 | При остановленном Rust 503 приходит через ~500 мс (DialTimeout), прогнозы — 20 RPS на 10 VU | низкая (бюджет 2 s соблюдён) | записано; circuit breaker — предложение |
+| 3 | Docker Desktop завис на 3-м прогоне сценария A (первая попытка нагрузочного теста) | окружение | перезапуск Docker/WSL, полный повторный прогон; описано в RUNBOOK |
+| 4 | Первый вход в APK после простоя — 10,5 s на сервере (swap при запущенном эмуляторе, 8 ГБ RAM), клиент показывает «Нет связи с сервером» по `receiveTimeout` 10 s | окружение (B-04) | повторный вход — 0,4 s; описано в RUNBOOK |
+
 ## Детали P1
 
 Проверенные ограничения (`assert_constraints.sql`): канонический email, уникальность email, только Argon2id-хэши, `period_months` 0/601, пустой `title`, `target_amount < 1.00`, `contribution_amount = 0`, валюта ≠ RUB, сумма взноса 0 и > 1 000 000.00, `operation_type` ≠ CONTRIBUTION, взнос в чужой портфель (составной FK), повтор `idempotency_key`, `request_hash` не hex, второй верный вариант, ответ вариантом другого вопроса, `score > total`, дубль достижения, неизвестный код достижения, не-демо инструмент, отрицательные `units`.
