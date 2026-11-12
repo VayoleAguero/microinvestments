@@ -429,10 +429,13 @@ paths:
       summary: Отправить ответы теста (идемпотентно)
       description: |
         Ответы обязательны на все вопросы модуля, без дубликатов; каждый `option_id` должен принадлежать своему `question_id`.
-        Оценку выполняет сервер; `passed = score*100 >= total*PASS_PERCENT` (PASS_PERCENT = 60, т.е. 2 из 3).
+        Оценку выполняет сервер; `passed = score*100 >= total*PASS_PERCENT` (PASS_PERCENT = 60, т.е. 3 из 5).
         При успешной сдаче в той же транзакции выдаются достижения за обучение (не чаще одного раза каждое).
         Повтор с тем же `Idempotency-Key` и теми же ответами → `200` с прежним результатом и тем же `new_achievements`;
-        тот же ключ с другими ответами → `409`.
+        тот же ключ с другими ответами → `409 IDEMPOTENCY_CONFLICT`.
+        Заблокированный модуль (`status = locked`) → `409 MODULE_LOCKED` до оценки, попытка не сохраняется;
+        идемпотентный повтор уже сохранённой попытки возвращает её независимо от блокировки.
+        `results` — разбор ответов с пояснениями; до отправки попытки эти данные не раскрываются.
       operationId: createAttempt
       parameters:
         - $ref: '#/components/parameters/ResourceId'
@@ -457,9 +460,31 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '409':
+          description: '`IDEMPOTENCY_CONFLICT` — ключ использован с другими ответами; `MODULE_LOCKED` — модуль заблокирован'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: MODULE_LOCKED, message: Сначала пройдите предыдущий урок, request_id: 00000000-0000-4000-8000-000000000001 } }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/learning/course:
+    get:
+      tags: [learning]
+      summary: Курс целиком — разделы с модулями и статусами пользователя
+      description: Разделы — `display_order ASC`, модули внутри — `display_order ASC`. Только опубликованные модули; без пагинации (курс небольшой).
+      operationId: getCourse
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Курс
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /api/v1/learning/progress:
@@ -476,7 +501,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Progress' }
-              example: { total_modules: 3, passed_modules: 1, progress_percent: 33 }
+              example: { total_modules: 17, passed_modules: 4, progress_percent: 23, total_units: 5, passed_units: 1 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -636,7 +661,7 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, IDEMPOTENCY_CONFLICT,
+              enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, IDEMPOTENCY_CONFLICT, MODULE_LOCKED,
                      RATE_LIMITED, CALCULATION_UNAVAILABLE, OUT_OF_RANGE, PAYLOAD_TOO_LARGE, BAD_GATEWAY, INTERNAL_ERROR]
             message:
               type: string
@@ -849,10 +874,13 @@ components:
 
     ModuleStatus:
       type: string
-      enum: [not_started, passed]
+      enum: [not_started, passed, locked]
+      description: |
+        `locked` — предыдущий по `display_order` модуль ещё не пройден. Первый модуль открыт всегда;
+        пройденный модуль всегда `passed`. Отправить тест заблокированного модуля нельзя (`409 MODULE_LOCKED`).
     ModuleSummary:
       type: object
-      required: [id, slug, title, display_order, status]
+      required: [id, slug, title, display_order, status, unit_id, summary, estimated_minutes]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -860,6 +888,19 @@ components:
         title: { type: string }
         display_order: { type: integer }
         status: { $ref: '#/components/schemas/ModuleStatus' }
+        unit_id: { $ref: '#/components/schemas/Uuid' }
+        summary: { type: string }
+        estimated_minutes: { type: integer, minimum: 1, maximum: 30 }
+    LessonCard:
+      type: object
+      required: [id, kind, title, body, display_order]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { type: string, enum: [text, example, tip, term, warning] }
+        title: { type: string }
+        body: { type: string }
+        display_order: { type: integer }
     ModuleList:
       allOf:
         - $ref: '#/components/schemas/Page'
@@ -886,8 +927,9 @@ components:
         options: { type: array, items: { $ref: '#/components/schemas/QuizOption' } }
     ModuleDetail:
       type: object
-      required: [id, slug, title, body, display_order, status, questions]
+      required: [id, slug, title, body, display_order, status, questions, unit_id, summary, estimated_minutes, cards]
       additionalProperties: false
+      description: Пояснения к вопросам и правильные ответы не возвращаются — только в `AttemptResult.results`.
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         slug: { type: string }
@@ -896,6 +938,10 @@ components:
         display_order: { type: integer }
         status: { $ref: '#/components/schemas/ModuleStatus' }
         questions: { type: array, items: { $ref: '#/components/schemas/QuizQuestion' } }
+        unit_id: { $ref: '#/components/schemas/Uuid' }
+        summary: { type: string }
+        estimated_minutes: { type: integer, minimum: 1, maximum: 30 }
+        cards: { type: array, items: { $ref: '#/components/schemas/LessonCard' } }
     AttemptRequest:
       type: object
       required: [answers]
@@ -927,14 +973,56 @@ components:
           type: array
           description: Достижения, выданные именно этой попыткой.
           items: { $ref: '#/components/schemas/EarnedAchievement' }
+        results:
+          type: array
+          description: |
+            Разбор ответов — только в ответе на попытку (после отправки). Порядок — порядок вопросов в модуле.
+            При идемпотентном повторе строится из сохранённых ответов и совпадает с исходным.
+          items: { $ref: '#/components/schemas/QuestionResult' }
+    QuestionResult:
+      type: object
+      required: [question_id, selected_option_id, correct, correct_option_id, explanation]
+      additionalProperties: false
+      properties:
+        question_id: { $ref: '#/components/schemas/Uuid' }
+        selected_option_id: { $ref: '#/components/schemas/Uuid' }
+        correct: { type: boolean }
+        correct_option_id: { $ref: '#/components/schemas/Uuid' }
+        explanation: { type: string }
     Progress:
       type: object
-      required: [total_modules, passed_modules, progress_percent]
+      required: [total_modules, passed_modules, progress_percent, total_units, passed_units]
       additionalProperties: false
       properties:
         total_modules: { type: integer, minimum: 0 }
         passed_modules: { type: integer, minimum: 0 }
         progress_percent: { type: integer, minimum: 0, maximum: 100 }
+        total_units: { type: integer, minimum: 0 }
+        passed_units:
+          type: integer
+          minimum: 0
+          description: Разделы, в которых пройдены все опубликованные модули.
+    CourseUnit:
+      type: object
+      required: [id, slug, title, description, display_order, total_modules, passed_modules, modules]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        display_order: { type: integer }
+        total_modules: { type: integer, minimum: 0 }
+        passed_modules: { type: integer, minimum: 0 }
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleSummary' } }
+    Course:
+      type: object
+      required: [units, total_modules, passed_modules]
+      additionalProperties: false
+      properties:
+        units: { type: array, items: { $ref: '#/components/schemas/CourseUnit' } }
+        total_modules: { type: integer, minimum: 0 }
+        passed_modules: { type: integer, minimum: 0 }
 
     EarnedAchievement:
       type: object
