@@ -124,3 +124,37 @@ func TestPublicDTOsHaveNoCorrectnessField(t *testing.T) {
 		t.Fatalf("gradingOption serialized as %s", b)
 	}
 }
+
+func TestResultsFollowQuestionOrder(t *testing.T) {
+	k, qs, os := testKey()
+	k.explain(qs[1], "потому что")
+	// Ответы в обратном порядке: разбор всё равно в порядке вопросов модуля.
+	ans := answersWithCorrect(qs, os, 2)
+	ans[0], ans[2] = ans[2], ans[0]
+	res := k.results(ans)
+	if len(res) != 3 {
+		t.Fatalf("results: %v", res)
+	}
+	for i, r := range res {
+		if r.QuestionID != qs[i].String() || r.CorrectOptionID != os[i][0].String() || r.Correct != (i < 2) {
+			t.Errorf("result %d: %+v", i, r)
+		}
+	}
+	if res[1].Explanation != "потому что" || res[2].SelectedOptionID != os[2][1].String() {
+		t.Errorf("results: %+v", res)
+	}
+}
+
+func TestModuleStatus(t *testing.T) {
+	yes, no := true, false
+	cases := []struct {
+		passed bool
+		prev   *bool
+		want   string
+	}{{false, nil, StatusNotStarted}, {true, nil, StatusPassed}, {false, &yes, StatusNotStarted}, {false, &no, StatusLocked}, {true, &no, StatusPassed}}
+	for _, c := range cases {
+		if got := moduleStatus(c.passed, c.prev); got != c.want {
+			t.Errorf("moduleStatus(%v, %v) = %s, want %s", c.passed, c.prev, got, c.want)
+		}
+	}
+}

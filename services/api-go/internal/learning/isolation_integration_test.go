@@ -15,11 +15,11 @@ func TestLearningIsolation(t *testing.T) {
 	s := testutil.NewTestServer(t)
 	_, tokenA := testutil.MustRegister(t, s)
 	_, tokenB := testutil.MustRegister(t, s)
-	m := seedModules[0]
+	m := moduleIDs(t, s)[0]
 	key := keyOf(t, s, m)
 
 	k := newKey()
-	ra := submit(t, s, tokenA, m, k, answers(key, 3))
+	ra := submit(t, s, tokenA, m, k, answers(key, 5))
 	if ra.Status != http.StatusCreated {
 		t.Fatalf("A: %d %s", ra.Status, ra.Body)
 	}
@@ -32,8 +32,8 @@ func TestLearningIsolation(t *testing.T) {
 			t.Fatalf("B sees A achievement: %v", a)
 		}
 	}
-	for _, it := range s.Do(t, http.MethodGet, modulesPath, tokenB, nil).JSON(t)["items"].([]any) {
-		if it.(map[string]any)["status"] != "not_started" {
+	for _, it := range s.Do(t, http.MethodGet, modulesPath+"?limit=100", tokenB, nil).JSON(t)["items"].([]any) {
+		if it.(map[string]any)["status"] == "passed" {
 			t.Fatalf("B sees A status: %v", it)
 		}
 	}

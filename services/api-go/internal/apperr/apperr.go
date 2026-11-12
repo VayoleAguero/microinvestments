@@ -24,6 +24,7 @@ const (
 	KindOutOfRange
 	KindCalculationUnavailable
 	KindBadGateway
+	KindModuleLocked
 )
 
 // Error — прикладная ошибка с безопасным для клиента сообщением.
@@ -114,4 +115,9 @@ func BadGateway(cause error) *Error {
 // Internal оборачивает неожиданную ошибку; клиент увидит только общий текст.
 func Internal(cause error) *Error {
 	return &Error{Kind: KindInternal, Message: "Внутренняя ошибка", Cause: cause}
+}
+
+// ModuleLocked — учебный модуль заблокирован: предыдущий урок курса ещё не пройден.
+func ModuleLocked() *Error {
+	return &Error{Kind: KindModuleLocked, Message: "Сначала пройдите предыдущий урок"}
 }

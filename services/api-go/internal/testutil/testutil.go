@@ -196,12 +196,28 @@ var forbiddenKeys = map[string]bool{
 // AssertNoForbiddenKeys рекурсивно обходит JSON-ответ и падает, если встречает запрещённый ключ.
 func AssertNoForbiddenKeys(t testing.TB, body []byte) {
 	t.Helper()
+	assertNoForbiddenKeys(t, body, "")
+}
+
+// AssertNoForbiddenKeysOutside — то же, но поддерево верхнего уровня allowed не проверяется.
+// Нужен для ответа попытки: в results разбор уже отправленных ответов (правильный вариант и
+// пояснение) — это контракт (E1), а во всём остальном ответе утечек быть не должно.
+func AssertNoForbiddenKeysOutside(t testing.TB, body []byte, allowed string) {
+	t.Helper()
+	assertNoForbiddenKeys(t, body, "$."+allowed)
+}
+
+func assertNoForbiddenKeys(t testing.TB, body []byte, skip string) {
+	t.Helper()
 	var v any
 	if err := json.Unmarshal(body, &v); err != nil {
 		t.Fatalf("response is not JSON: %s", body)
 	}
 	var walk func(path string, v any)
 	walk = func(path string, v any) {
+		if skip != "" && path == skip {
+			return
+		}
 		switch x := v.(type) {
 		case map[string]any:
 			for k, child := range x {

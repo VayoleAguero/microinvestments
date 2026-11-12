@@ -28,19 +28,72 @@ type gradingOption struct {
 	isCorrect  bool
 }
 
+// gradingQuestion — внутренняя запись вопроса: верный вариант и пояснение (секрет до сдачи).
+type gradingQuestion struct {
+	correct     uuid.UUID
+	explanation string
+}
+
 // answerKey — ключ оценки модуля, загружается только сервером.
 type answerKey struct {
-	questions map[uuid.UUID]bool
+	questions map[uuid.UUID]*gradingQuestion
 	options   map[uuid.UUID]gradingOption
+	order     *[]uuid.UUID // вопросы в порядке добавления (display_order)
 }
 
 func newAnswerKey() answerKey {
-	return answerKey{questions: map[uuid.UUID]bool{}, options: map[uuid.UUID]gradingOption{}}
+	return answerKey{questions: map[uuid.UUID]*gradingQuestion{}, options: map[uuid.UUID]gradingOption{}, order: &[]uuid.UUID{}}
 }
 
 func (k answerKey) add(questionID, optionID uuid.UUID, isCorrect bool) {
-	k.questions[questionID] = true
+	q, ok := k.questions[questionID]
+	if !ok {
+		q = &gradingQuestion{}
+		k.questions[questionID] = q
+		*k.order = append(*k.order, questionID)
+	}
+	if isCorrect {
+		q.correct = optionID
+	}
 	k.options[optionID] = gradingOption{questionID: questionID, isCorrect: isCorrect}
+}
+
+func (k answerKey) explain(questionID uuid.UUID, text string) {
+	if q, ok := k.questions[questionID]; ok {
+		q.explanation = text
+	}
+}
+
+// QuestionResult — разбор одного вопроса уже отправленной попытки (QuestionResult в OpenAPI).
+// Только здесь правильный вариант и пояснение покидают сервер.
+type QuestionResult struct {
+	QuestionID       string `json:"question_id"`
+	SelectedOptionID string `json:"selected_option_id"`
+	Correct          bool   `json:"correct"`
+	CorrectOptionID  string `json:"correct_option_id"`
+	Explanation      string `json:"explanation"`
+}
+
+// results — разбор ответов в порядке вопросов модуля. Вызывается только для ответов,
+// прошедших grade (по одному ответу на каждый вопрос).
+func (k answerKey) results(answers []Answer) []QuestionResult {
+	selected := make(map[uuid.UUID]uuid.UUID, len(answers))
+	for _, a := range answers {
+		selected[a.QuestionID] = a.OptionID
+	}
+	out := make([]QuestionResult, 0, len(*k.order))
+	for _, qid := range *k.order {
+		q := k.questions[qid]
+		sel := selected[qid]
+		out = append(out, QuestionResult{
+			QuestionID:       qid.String(),
+			SelectedOptionID: sel.String(),
+			Correct:          sel == q.correct,
+			CorrectOptionID:  q.correct.String(),
+			Explanation:      q.explanation,
+		})
+	}
+	return out
 }
 
 // grade проверяет ответы и считает score. Правила (§6.6): ответ на каждый вопрос модуля
@@ -53,7 +106,7 @@ func (k answerKey) grade(answers []Answer) (score, total int, err error) {
 	}
 	seen := make(map[uuid.UUID]bool, len(answers))
 	for i, a := range answers {
-		if !k.questions[a.QuestionID] || seen[a.QuestionID] {
+		if _, ok := k.questions[a.QuestionID]; !ok || seen[a.QuestionID] {
 			return 0, 0, apperr.ValidationMsg(fmt.Sprintf("answers[%d].question_id", i),
 				"Вопрос не относится к модулю или указан повторно")
 		}

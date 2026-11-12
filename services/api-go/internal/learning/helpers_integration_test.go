@@ -11,7 +11,54 @@ import (
 	"microinvest/api/internal/testutil"
 )
 
+const (
+	questionsPerModule = 5
+	courseModules      = 17
+	courseUnits        = 5
+)
+
 type qa struct{ question, correct, wrong string }
+
+// courseModule — модуль курса в порядке прохождения (только для тестов, из БД).
+type courseModule struct {
+	id, unitSlug string
+	lastInUnit   bool
+}
+
+// course — опубликованные модули seed в порядке display_order.
+func course(t testing.TB, s *testutil.Server) []courseModule {
+	t.Helper()
+	rows, err := s.DB.Query(`SELECT m.id, u.slug,
+			m.display_order = max(m.display_order) OVER (PARTITION BY m.unit_id)
+		FROM learning_modules m JOIN learning_units u ON u.id = m.unit_id
+		WHERE m.is_published ORDER BY m.display_order`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []courseModule
+	for rows.Next() {
+		var m courseModule
+		if err := rows.Scan(&m.id, &m.unitSlug, &m.lastInUnit); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, m)
+	}
+	if len(out) != courseModules {
+		t.Fatalf("course: %d modules", len(out))
+	}
+	return out
+}
+
+// moduleIDs — идентификаторы модулей курса по порядку.
+func moduleIDs(t testing.TB, s *testutil.Server) []string {
+	t.Helper()
+	var ids []string
+	for _, m := range course(t, s) {
+		ids = append(ids, m.id)
+	}
+	return ids
+}
 
 // keyOf читает ключ модуля прямо из БД (только тест): по вопросу — верный и один неверный вариант.
 func keyOf(t testing.TB, s *testutil.Server, moduleID string) []qa {
@@ -32,13 +79,13 @@ func keyOf(t testing.TB, s *testutil.Server, moduleID string) []qa {
 		}
 		out = append(out, x)
 	}
-	if len(out) != 3 {
+	if len(out) != questionsPerModule {
 		t.Fatalf("module %s: %d questions", moduleID, len(out))
 	}
 	return out
 }
 
-// answers формирует тело попытки с correct верными ответами из трёх.
+// answers формирует тело попытки: первые correct ответов верные, остальные — нет.
 func answers(key []qa, correct int) map[string]any {
 	list := make([]map[string]string, 0, len(key))
 	for i, x := range key {
@@ -49,6 +96,20 @@ func answers(key []qa, correct int) map[string]any {
 		list = append(list, map[string]string{"question_id": x.question, "option_id": opt})
 	}
 	return map[string]any{"answers": list}
+}
+
+// passModules последовательно сдаёт (на 5/5) модули ids и возвращает ответы.
+func passModules(t testing.TB, s *testutil.Server, token string, ids []string) []testutil.Response {
+	t.Helper()
+	out := make([]testutil.Response, 0, len(ids))
+	for _, id := range ids {
+		r := submit(t, s, token, id, newKey(), answers(keyOf(t, s, id), questionsPerModule))
+		if r.Status != http.StatusCreated || r.JSON(t)["passed"] != true {
+			t.Fatalf("pass %s: %d %s", id, r.Status, r.Body)
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 func attemptsPath(moduleID string) string { return modulesPath + "/" + moduleID + "/attempts" }

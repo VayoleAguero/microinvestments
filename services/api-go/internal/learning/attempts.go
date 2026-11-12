@@ -55,6 +55,22 @@ type AttemptResult struct {
 	CreatedAt       time.Time
 	NewAchievements []Award
 	Created         bool
+	// Results — разбор ответов; заполняет Service.Submit из ключа и ответов запроса
+	// (при идемпотентном повторе ответы совпадают с сохранёнными — это проверено хэшем).
+	Results []QuestionResult
+}
+
+// AttemptExists — есть ли у пользователя попытка с этим Idempotency-Key (для повтора
+// попытки, сохранённой до того, как модуль стал бы считаться заблокированным).
+func (r *Repository) AttemptExists(ctx context.Context, userID, key uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM quiz_attempts WHERE user_id = $1 AND idempotency_key = $2)`,
+		userID, key).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("select attempt by key: %w", err)
+	}
+	return exists, nil
 }
 
 // LoadKey загружает ключ оценки опубликованного модуля; иначе repository.ErrNotFound.
@@ -68,9 +84,10 @@ func (r *Repository) LoadKey(ctx context.Context, moduleID uuid.UUID) (answerKey
 		return answerKey{}, fmt.Errorf("select module: %w", err)
 	}
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT o.question_id, o.id, o.is_correct
+		`SELECT o.question_id, o.id, o.is_correct, q.explanation
 		 FROM quiz_options o JOIN quiz_questions q ON q.id = o.question_id
-		 WHERE q.module_id = $1`, moduleID)
+		 WHERE q.module_id = $1
+		 ORDER BY q.display_order, o.display_order`, moduleID)
 	if err != nil {
 		return answerKey{}, fmt.Errorf("select answer key: %w", err)
 	}
@@ -79,10 +96,12 @@ func (r *Repository) LoadKey(ctx context.Context, moduleID uuid.UUID) (answerKey
 	for rows.Next() {
 		var qid, oid uuid.UUID
 		var correct bool
-		if err := rows.Scan(&qid, &oid, &correct); err != nil {
+		var explanation string
+		if err := rows.Scan(&qid, &oid, &correct, &explanation); err != nil {
 			return answerKey{}, fmt.Errorf("scan answer key: %w", err)
 		}
 		key.add(qid, oid, correct)
+		key.explain(qid, explanation)
 	}
 	if err := rows.Err(); err != nil {
 		return answerKey{}, fmt.Errorf("iterate answer key: %w", err)

@@ -1,12 +1,14 @@
 // Package achievements — награды только за обучение (мастер-план §5.8, §21 п.4):
 // выдаются в транзакции успешной попытки теста, каждое не чаще одного раза на пользователя.
-// Ни за просмотр уроков, ни за взносы, ни за «серии» наград нет.
+// Ни за просмотр уроков, ни за взносы наград нет.
 package achievements
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,10 +16,13 @@ import (
 	"microinvest/api/internal/learning"
 )
 
-// Коды достижений (achievement_definitions, seed).
+// Коды достижений (achievement_definitions, seed). Достижения за разделы — UNIT_COMPLETED_<SLUG>
+// (UnitCode), их набор задаёт контент курса.
 const (
 	FirstLessonPassed  = "FIRST_LESSON_PASSED"
 	ThreeLessonsPassed = "THREE_LESSONS_PASSED"
+	HalfCourse         = "HALF_COURSE"
+	CourseCompleted    = "COURSE_COMPLETED"
 )
 
 // rules — порог числа уникальных пройденных опубликованных модулей для каждого кода.
@@ -27,6 +32,13 @@ var rules = []struct {
 }{
 	{FirstLessonPassed, 1},
 	{ThreeLessonsPassed, 3},
+	{HalfCourse, 9},
+}
+
+// UnitCode — код достижения за раздел: UNIT_COMPLETED_ + slug в верхнем регистре, «-» → «_»
+// (то же правило в cmd/coursegen и db/scripts/assert_seed.sql).
+func UnitCode(slug string) string {
+	return "UNIT_COMPLETED_" + strings.ToUpper(strings.ReplaceAll(slug, "-", "_"))
 }
 
 // Achievement — элемент справочника со статусом пользователя.
@@ -47,42 +59,79 @@ func NewService(db *sql.DB) *Service { return &Service{db: db} }
 
 var _ learning.Awarder = (*Service)(nil)
 
-// AwardForLessons выдаёт ещё не полученные достижения по числу пройденных модулей.
-// Вызывается внутри транзакции попытки, после блокировки строки пользователя, поэтому
-// подсчёт видит все предыдущие сдачи этого пользователя. RETURNING ON CONFLICT DO NOTHING
-// возвращает только новые записи — они и есть new_achievements.
+// AwardForLessons выдаёт ещё не полученные достижения за обучение: по числу пройденных
+// модулей, за полностью пройденные разделы и за весь курс. Вызывается внутри транзакции
+// попытки после блокировки строки пользователя, поэтому подсчёт видит все предыдущие сдачи
+// этого пользователя (в том числе параллельные сдачи последних уроков раздела).
+// INSERT … ON CONFLICT DO NOTHING RETURNING возвращает только новые записи — это и есть
+// new_achievements; порядок — по code, как у BySourceAttempt при повторе.
 func (s *Service) AwardForLessons(ctx context.Context, tx *sql.Tx, userID, attemptID uuid.UUID) ([]learning.Award, error) {
-	var passed int
-	if err := tx.QueryRowContext(ctx,
-		`SELECT count(DISTINCT a.module_id)
-		 FROM quiz_attempts a JOIN learning_modules m ON m.id = a.module_id
-		 WHERE a.user_id = $1 AND a.passed AND m.is_published`, userID).Scan(&passed); err != nil {
-		return nil, fmt.Errorf("count passed modules: %w", err)
+	codes, err := eligible(ctx, tx, userID)
+	if err != nil {
+		return nil, err
 	}
 	out := []learning.Award{}
-	for _, rule := range rules {
-		if passed < rule.minimum {
-			continue
-		}
+	for _, code := range codes {
 		var a learning.Award
 		err := tx.QueryRowContext(ctx,
 			`WITH ins AS (
 			   INSERT INTO user_achievements (user_id, achievement_code, source_attempt_id)
-			   VALUES ($1, $2, $3)
+			   SELECT $1, d.code, $3 FROM achievement_definitions d WHERE d.code = $2
 			   ON CONFLICT (user_id, achievement_code) DO NOTHING
 			   RETURNING achievement_code, earned_at)
 			 SELECT d.code, d.title, d.description, ins.earned_at
 			 FROM ins JOIN achievement_definitions d ON d.code = ins.achievement_code`,
-			userID, rule.code, attemptID).Scan(&a.Code, &a.Title, &a.Description, &a.EarnedAt)
+			userID, code, attemptID).Scan(&a.Code, &a.Title, &a.Description, &a.EarnedAt)
 		if err == sql.ErrNoRows {
-			continue // уже было выдано раньше
+			continue // уже выдано раньше или нет в справочнике
 		}
 		if err != nil {
-			return nil, fmt.Errorf("award %s: %w", rule.code, err)
+			return nil, fmt.Errorf("award %s: %w", code, err)
 		}
 		out = append(out, a)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
 	return out, nil
+}
+
+// eligible — коды, на которые пользователь имеет право сейчас (без учёта уже выданных).
+func eligible(ctx context.Context, tx *sql.Tx, userID uuid.UUID) ([]string, error) {
+	const mods = `WITH mods AS (
+		SELECT m.id, m.unit_id,
+		       EXISTS (SELECT 1 FROM quiz_attempts a
+		               WHERE a.user_id = $1 AND a.module_id = m.id AND a.passed) AS passed
+		FROM learning_modules m WHERE m.is_published)
+	`
+	var total, passed int
+	if err := tx.QueryRowContext(ctx, mods+`SELECT count(*), count(*) FILTER (WHERE passed) FROM mods`, userID).
+		Scan(&total, &passed); err != nil {
+		return nil, fmt.Errorf("count passed modules: %w", err)
+	}
+	var codes []string
+	for _, rule := range rules {
+		if passed >= rule.minimum {
+			codes = append(codes, rule.code)
+		}
+	}
+	if total > 0 && passed == total {
+		codes = append(codes, CourseCompleted)
+	}
+	rows, err := tx.QueryContext(ctx, mods+
+		`SELECT u.slug FROM learning_units u JOIN mods ON mods.unit_id = u.id
+		 GROUP BY u.id, u.slug, u.display_order HAVING bool_and(mods.passed)
+		 ORDER BY u.display_order`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("select completed units: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, fmt.Errorf("scan unit: %w", err)
+		}
+		codes = append(codes, UnitCode(slug))
+	}
+	return codes, rows.Err()
 }
 
 // BySourceAttempt — достижения, выданные попыткой attemptID (для идемпотентного повтора).

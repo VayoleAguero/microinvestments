@@ -31,6 +31,9 @@ func (s *Service) Submit(ctx context.Context, userID, moduleID, key uuid.UUID, a
 	if err != nil {
 		return AttemptResult{}, apperr.Internal(err)
 	}
+	if err := s.checkUnlocked(ctx, userID, moduleID, key); err != nil {
+		return AttemptResult{}, err
+	}
 	score, total, err := ak.grade(answers)
 	if err != nil {
 		if _, ok := apperr.As(err); ok {
@@ -50,6 +53,7 @@ func (s *Service) Submit(ctx context.Context, userID, moduleID, key uuid.UUID, a
 	}, s.awarder)
 	switch {
 	case err == nil:
+		res.Results = ak.results(answers)
 		return res, nil
 	case errors.Is(err, ErrIdempotencyConflict):
 		return AttemptResult{}, apperr.IdempotencyConflict()
@@ -58,4 +62,30 @@ func (s *Service) Submit(ctx context.Context, userID, moduleID, key uuid.UUID, a
 	default:
 		return AttemptResult{}, apperr.Internal(err)
 	}
+}
+
+// checkUnlocked — сдавать можно только открытый модуль (последовательное прохождение курса, E1).
+// Исключение — идемпотентный повтор уже сохранённой попытки: его результат возвращается
+// всегда (RecordAttempt сверит хэш ответов). Модуль не может стать заблокированным после
+// открытия — прохождения только добавляются, поэтому гонка возможна лишь в сторону
+// «открылся чуть позже», и тогда клиент просто повторит запрос.
+func (s *Service) checkUnlocked(ctx context.Context, userID, moduleID, key uuid.UUID) error {
+	status, err := s.repo.ModuleStatus(ctx, userID, moduleID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return apperr.NotFound()
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if status != StatusLocked {
+		return nil
+	}
+	exists, err := s.repo.AttemptExists(ctx, userID, key)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if exists {
+		return nil
+	}
+	return apperr.ModuleLocked()
 }

@@ -10,43 +10,56 @@ import (
 	"microinvest/api/internal/testutil"
 )
 
-// Три модуля сдаются параллельно: блокировка строки пользователя сериализует подсчёт,
-// поэтому THREE_LESSONS_PASSED не теряется и ничего не дублируется (§6.6).
-func TestParallelPassesAwardBothOnce(t *testing.T) {
-	s := testutil.NewTestServer(t)
-	for round := 0; round < 5; round++ {
-		_, token := testutil.MustRegister(t, s)
-		keys := make([][]qa, 3)
-		for i, m := range seedModules {
-			keys[i] = keyOf(t, s, m)
+// parallelPasses сдаёт модуль moduleID n раз одновременно (разные ключи) и возвращает,
+// сколько раз выдан каждый код.
+func parallelPasses(t *testing.T, s *testutil.Server, token, moduleID string, n int) map[string]int {
+	t.Helper()
+	key := keyOf(t, s, moduleID)
+	results := make([]testutil.Response, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			results[i] = submit(t, s, token, moduleID, newKey(), answers(key, questionsPerModule))
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	awarded := map[string]int{}
+	for i, r := range results {
+		if r.Status != http.StatusCreated {
+			t.Fatalf("request %d: %d %s", i, r.Status, r.Body)
 		}
-		results := make([]testutil.Response, 3)
-		var wg sync.WaitGroup
-		start := make(chan struct{})
-		for i, m := range seedModules {
-			wg.Add(1)
-			go func(i int, m string) {
-				defer wg.Done()
-				<-start
-				results[i] = submit(t, s, token, m, newKey(), answers(keys[i], 3))
-			}(i, m)
+		for _, c := range codesOf(t, r) {
+			awarded[c]++
 		}
-		close(start)
-		wg.Wait()
+	}
+	return awarded
+}
 
-		awarded := map[string]int{}
-		for i, r := range results {
-			if r.Status != http.StatusCreated {
-				t.Fatalf("round %d module %d: %d %s", round, i, r.Status, r.Body)
-			}
-			for _, c := range codesOf(t, r) {
-				awarded[c]++
-			}
+// Модули открываются по очереди, поэтому конкурентно сдаётся один и тот же открытый модуль:
+// блокировка строки пользователя сериализует подсчёт — порог «3 урока» и завершение раздела
+// (последний урок раздела) выдаются ровно один раз, ничего не дублируется (§6.6, E1 §5).
+func TestParallelPassesAwardOnce(t *testing.T) {
+	s := testutil.NewTestServer(t)
+	c := course(t, s)
+	if c[3].lastInUnit != true || c[2].lastInUnit {
+		t.Fatalf("тест рассчитан на первый раздел из 4 уроков: %+v", c[:4])
+	}
+	for round := 0; round < 3; round++ {
+		_, token := testutil.MustRegister(t, s)
+		passModules(t, s, token, []string{c[0].id, c[1].id})
+		if got := parallelPasses(t, s, token, c[2].id, 5); got[ThreeLessons] != 1 || len(got) != 1 {
+			t.Fatalf("round %d, third lesson: awarded %v", round, got)
 		}
-		if awarded["FIRST_LESSON_PASSED"] != 1 || awarded["THREE_LESSONS_PASSED"] != 1 || len(awarded) != 2 {
-			t.Fatalf("round %d: awarded %v", round, awarded)
+		unit := "UNIT_COMPLETED_" + upperSnake(c[3].unitSlug)
+		if got := parallelPasses(t, s, token, c[3].id, 5); got[unit] != 1 || len(got) != 1 {
+			t.Fatalf("round %d, last lesson of unit: awarded %v", round, got)
 		}
-		if n := userAchievements(t, s, token); n != 2 {
+		if n := userAchievements(t, s, token); n != 3 {
 			t.Fatalf("round %d: %d achievements", round, n)
 		}
 	}
@@ -57,7 +70,8 @@ func TestParallelPassesAwardBothOnce(t *testing.T) {
 func TestParallelSameKeySingleAttempt(t *testing.T) {
 	s := testutil.NewTestServer(t)
 	_, token := testutil.MustRegister(t, s)
-	key := keyOf(t, s, seedModules[0])
+	m := moduleIDs(t, s)[0]
+	key := keyOf(t, s, m)
 	k := newKey()
 	const n = 10
 	results := make([]testutil.Response, n)
@@ -68,7 +82,7 @@ func TestParallelSameKeySingleAttempt(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			results[i] = submit(t, s, token, seedModules[0], k, answers(key, 3))
+			results[i] = submit(t, s, token, m, k, answers(key, questionsPerModule))
 		}(i)
 	}
 	close(start)
@@ -88,7 +102,7 @@ func TestParallelSameKeySingleAttempt(t *testing.T) {
 		if attemptID == nil {
 			attemptID = b["attempt_id"]
 		}
-		if b["attempt_id"] != attemptID || !sameCodes(codesOf(t, r), "FIRST_LESSON_PASSED") {
+		if b["attempt_id"] != attemptID || !sameCodes(codesOf(t, r), FirstLesson) {
 			t.Fatalf("request %d differs: %s", i, r.Body)
 		}
 	}

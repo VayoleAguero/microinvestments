@@ -87,6 +87,7 @@ type attemptResponse struct {
 	Passed          bool             `json:"passed"`
 	CreatedAt       string           `json:"created_at"`
 	NewAchievements []earnedResponse `json:"new_achievements"`
+	Results         []QuestionResult `json:"results"`
 }
 
 // CreateAttempt — POST /api/v1/learning/modules/{id}/attempts (идемпотентно по Idempotency-Key).
@@ -171,7 +172,30 @@ func toAttemptResponse(res AttemptResult) attemptResponse {
 		Passed:          res.Passed,
 		CreatedAt:       httpx.Timestamp(res.CreatedAt),
 		NewAchievements: earned,
+		Results:         nonNilResults(res.Results),
 	}
+}
+
+func nonNilResults(r []QuestionResult) []QuestionResult {
+	if r == nil {
+		return []QuestionResult{}
+	}
+	return r
+}
+
+// Course — GET /api/v1/learning/course.
+func (h *Handler) Course(w http.ResponseWriter, r *http.Request) {
+	uid, err := httpx.AuthUserID(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	c, err := h.repo.Course(r.Context(), uid)
+	if err != nil {
+		httpx.WriteError(w, r, apperr.Internal(err))
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, c)
 }
 
 // Progress — GET /api/v1/learning/progress.
