@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_mode.dart';
 
 export 'core/theme/app_theme.dart' show buildTheme;
 
@@ -22,6 +23,7 @@ class MicroInvestApp extends ConsumerWidget {
     debugShowCheckedModeBanner: false,
     theme: buildTheme(Brightness.light),
     darkTheme: buildTheme(Brightness.dark),
+    themeMode: ref.watch(themeModeProvider),
     locale: const Locale('ru'),
     supportedLocales: const [Locale('ru')],
     localizationsDelegates: appLocalizationsDelegates,

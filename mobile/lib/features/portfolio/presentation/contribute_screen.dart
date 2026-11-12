@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/money/money.dart';
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/disclaimer_banner.dart';
 import '../../../core/widgets/money_field.dart';
 import '../application/contribution_controller.dart';
@@ -67,7 +69,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
       appBar: AppBar(title: const Text('Виртуальный взнос')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(Space.screen),
           children: [
             const DisclaimerBanner(Disclaimers.virtualMoney),
             const SizedBox(height: 16),
@@ -180,6 +182,27 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
           errorText: fieldError,
         ),
       ),
+      const SizedBox(height: Space.m),
+      // Быстрые суммы только подставляют значение в поле; отправка — как обычно, с подтверждением.
+      Wrap(
+        spacing: Space.s,
+        runSpacing: Space.s,
+        children: [
+          for (final v in const ['100', '500', '1000'])
+            ActionChip(
+              key: Key('quick-amount-$v'),
+              label: Text('$v ₽'),
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      _amount.text = v;
+                      _amount.selection = TextSelection.collapsed(
+                        offset: v.length,
+                      );
+                    }),
+            ),
+        ],
+      ),
       if (error != null && fieldError == null) ...[
         const SizedBox(height: 12),
         Text(
@@ -213,9 +236,9 @@ class _Status extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AppCard(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.zero,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

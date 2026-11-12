@@ -79,6 +79,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('student@example.org'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('logout')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const Key('logout')));
     await tester.pumpAndSettle();
     expect(

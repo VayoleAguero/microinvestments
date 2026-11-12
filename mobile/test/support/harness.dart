@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:microinvest_edu/core/theme/theme_mode.dart';
 import 'package:microinvest_edu/app.dart';
 import 'package:microinvest_edu/core/config/app_config.dart';
 import 'package:microinvest_edu/core/network/api_error.dart';
@@ -54,6 +55,7 @@ Future<void> pumpApp(
           AppConfig(Uri.parse('http://test.invalid')),
         ),
         tokenStorageProvider.overrideWithValue(tokens ?? MemoryTokenStorage()),
+        themeModeStoreProvider.overrideWithValue(MemoryThemeModeStore()),
         ...overrides,
       ],
       child: const MicroInvestApp(),

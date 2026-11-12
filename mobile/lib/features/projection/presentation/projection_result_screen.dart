@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/disclaimer_banner.dart';
 import '../application/projection_controller.dart';
 import '../data/projection_repository.dart';
@@ -41,10 +43,8 @@ class ProjectionResultScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Результат расчёта')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(Space.screen),
         children: [
-          DisclaimerBanner('${Disclaimers.projection} ${p.disclaimer}.'),
-          const SizedBox(height: 16),
           Text(scenario, key: const Key('projection-scenario')),
           const SizedBox(height: 16),
           Row(
@@ -68,18 +68,27 @@ class ProjectionResultScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           Text('Срок: ${p.months} мес.', style: text.bodyMedium),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 180,
-            child: Semantics(
-              label: 'График: сумма взносов и расчётная стоимость по месяцам',
-              child: CustomPaint(
-                painter: _ChartPainter(p, Theme.of(context).colorScheme),
-                size: Size.infinite,
-              ),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 180,
+                  child: Semantics(
+                    label: 'График: сумма взносов и расчётная стоимость по месяцам',
+                    child: CustomPaint(
+                      painter: _ChartPainter(p, Theme.of(context).colorScheme),
+                      size: Size.infinite,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+                const _Legend(),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          const _Legend(),
+          // Дисклеймер — сразу под графиком, всегда виден вместе с ним.
+          DisclaimerBanner('${Disclaimers.projection} ${p.disclaimer}.'),
           const SizedBox(height: 16),
           Table(
             columnWidths: const {0: IntrinsicColumnWidth()},
@@ -121,9 +130,9 @@ class _Figure extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AppCard(
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -151,14 +160,14 @@ class _Legend extends StatelessWidget {
       children: [
         Container(width: 16, height: 3, color: c),
         const SizedBox(width: 6),
-        Text(t),
+        Flexible(child: Text(t)),
       ],
     );
     return Wrap(
       spacing: 16,
       children: [
-        item(s.outline, 'Внесено'),
-        item(s.primary, 'Расчётная стоимость'),
+        item(s.primary, 'Внесено'),
+        item(s.secondary, 'Расчётная стоимость'),
       ],
     );
   }
@@ -199,7 +208,8 @@ class _ChartPainter extends CustomPainter {
         Paint()
           ..color = c
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round,
       );
     }
 
@@ -208,8 +218,8 @@ class _ChartPainter extends CustomPainter {
       Offset(size.width, size.height),
       Paint()..color = colors.outlineVariant,
     );
-    line(colors.outline, (pt) => pt.totalContributed.value);
-    line(colors.primary, (pt) => pt.estimatedValue.value);
+    line(colors.primary, (pt) => pt.totalContributed.value);
+    line(colors.secondary, (pt) => pt.estimatedValue.value);
   }
 
   @override
