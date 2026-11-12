@@ -153,6 +153,40 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+    patch:
+      tags: [auth]
+      summary: Изменить профиль (часовой пояс)
+      description: |
+        Часовой пояс (IANA) определяет календарный день для серии обучения. Менять его можно не чаще
+        раза в 24 часа — иначе 429 `TIME_ZONE_CHANGE_LIMIT`. Тот же пояс — 200 без изменений.
+        Уже засчитанные дни при смене пояса не пересчитываются.
+      operationId: patchMe
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserPatch' }
+      responses:
+        '200':
+          description: Профиль после изменения
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429':
+          description: Часовой пояс уже меняли в последние 24 часа
+          headers:
+            Retry-After: { schema: { type: integer }, description: Через сколько секунд можно сменить пояс }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: TIME_ZONE_CHANGE_LIMIT, message: Часовой пояс можно менять не чаще раза в сутки, request_id: 00000000-0000-4000-8000-000000000001 } }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/goals:
     post:
       tags: [goals]
@@ -487,6 +521,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/v1/learning/streak:
+    get:
+      tags: [learning]
+      summary: Серия дней обучения
+      description: |
+        День засчитан, если в этот календарный день (по поясу пользователя в момент попытки) была
+        хотя бы одна успешная попытка теста. Текущая серия — подряд идущие засчитанные дни,
+        заканчивающиеся сегодня или вчера (по текущему поясу); если последний день — вчера,
+        `today_completed = false` и серию можно продлить сегодня. `week` — последние 7 дней, последний — сегодня.
+      operationId: getStreak
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Серия
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Streak' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/learning/progress:
     get:
       tags: [learning]
@@ -662,7 +717,7 @@ components:
             code:
               type: string
               enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, IDEMPOTENCY_CONFLICT, MODULE_LOCKED,
-                     RATE_LIMITED, CALCULATION_UNAVAILABLE, OUT_OF_RANGE, PAYLOAD_TOO_LARGE, BAD_GATEWAY, INTERNAL_ERROR]
+                     RATE_LIMITED, TIME_ZONE_CHANGE_LIMIT, CALCULATION_UNAVAILABLE, OUT_OF_RANGE, PAYLOAD_TOO_LARGE, BAD_GATEWAY, INTERNAL_ERROR]
             message:
               type: string
               description: Сообщение для пользователя на русском, без деталей реализации.
@@ -707,12 +762,13 @@ components:
           description: 10..128 символов, не только пробелы.
     User:
       type: object
-      required: [id, email, created_at]
+      required: [id, email, created_at, time_zone]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         email: { type: string }
         created_at: { $ref: '#/components/schemas/Timestamp' }
+        time_zone: { type: string, description: Часовой пояс IANA (по умолчанию Europe/Moscow) }
     AuthUser:
       type: object
       required: [id, email]
@@ -960,7 +1016,7 @@ components:
               option_id: { $ref: '#/components/schemas/Uuid' }
     AttemptResult:
       type: object
-      required: [attempt_id, module_id, score, total, passed, created_at, new_achievements]
+      required: [attempt_id, module_id, score, total, passed, created_at, new_achievements, results, streak]
       additionalProperties: false
       properties:
         attempt_id: { $ref: '#/components/schemas/Uuid' }
@@ -979,6 +1035,50 @@ components:
             Разбор ответов — только в ответе на попытку (после отправки). Порядок — порядок вопросов в модуле.
             При идемпотентном повторе строится из сохранённых ответов и совпадает с исходным.
           items: { $ref: '#/components/schemas/QuestionResult' }
+        streak: { $ref: '#/components/schemas/AttemptStreak' }
+    UserPatch:
+      type: object
+      required: [time_zone]
+      additionalProperties: false
+      properties:
+        time_zone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Имя пояса IANA, например `Europe/Moscow`, `Asia/Vladivostok`.
+    Streak:
+      type: object
+      required: [current_streak, longest_streak, today_completed, last_activity_date, time_zone, week]
+      additionalProperties: false
+      properties:
+        current_streak: { type: integer, minimum: 0 }
+        longest_streak: { type: integer, minimum: 0 }
+        today_completed: { type: boolean }
+        last_activity_date:
+          type: [string, 'null']
+          format: date
+        time_zone: { type: string }
+        week:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items: { $ref: '#/components/schemas/StreakDay' }
+    StreakDay:
+      type: object
+      required: [date, completed]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        completed: { type: boolean }
+    AttemptStreak:
+      type: object
+      required: [current_streak, extended_today]
+      additionalProperties: false
+      properties:
+        current_streak: { type: integer, minimum: 0 }
+        extended_today:
+          type: boolean
+          description: Именно эта попытка засчитала сегодняшний день (при повторе — то же значение).
     QuestionResult:
       type: object
       required: [question_id, selected_option_id, correct, correct_option_id, explanation]
