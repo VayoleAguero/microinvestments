@@ -1,5 +1,6 @@
 # Запуск из mobile/ (E3):
-#   docker run --rm -v "$PWD/android/app/src/main/res:/res" -v "$PWD/tool:/s" python:3.12.8-slim \n#     sh -c "pip install -q pillow==11.0.0 && python -I /s/generate_launcher_icons.py /res"
+#   docker run --rm -v "$PWD/android/app/src/main/res:/res" -v "$PWD/tool:/s" python:3.12.8-slim \
+#     sh -c "pip install -q pillow==11.0.0 && python -I /s/generate_launcher_icons.py /res"
 # Растровые иконки для Android < 8 из тех же форм, что и ic_launcher_foreground.xml.
 import sys
 from PIL import Image, ImageDraw

@@ -121,11 +121,13 @@ class SignedIn {
     List<Override> extra = const [],
     Size size = const Size(400, 800),
     double textScale = 1.0,
+    ThemeMode themeMode = ThemeMode.system,
   }) => pumpApp(
     tester,
     tokens: tokens,
     size: size,
     textScale: textScale,
+    themeMode: themeMode,
     overrides: [...overrides, ...extra],
   );
 }

@@ -42,6 +42,7 @@ Future<void> pumpApp(
   TokenStorage? tokens,
   Size size = const Size(400, 800),
   double textScale = 1.0,
+  ThemeMode themeMode = ThemeMode.system,
 }) async {
   await tester.binding.setSurfaceSize(size);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -55,7 +56,9 @@ Future<void> pumpApp(
           AppConfig(Uri.parse('http://test.invalid')),
         ),
         tokenStorageProvider.overrideWithValue(tokens ?? MemoryTokenStorage()),
-        themeModeStoreProvider.overrideWithValue(MemoryThemeModeStore()),
+        themeModeStoreProvider.overrideWithValue(
+          MemoryThemeModeStore(themeMode),
+        ),
         ...overrides,
       ],
       child: const MicroInvestApp(),
