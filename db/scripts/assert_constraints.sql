@@ -42,7 +42,15 @@ INSERT INTO _constraint_cases VALUES
 ('duplicate user achievement',       $q$INSERT INTO user_achievements (user_id, achievement_code) VALUES ('a0000000-0000-4000-8000-0000000000a1', 'FIRST_LESSON_PASSED'), ('a0000000-0000-4000-8000-0000000000a1', 'FIRST_LESSON_PASSED')$q$),
 ('unknown achievement code',         $q$INSERT INTO user_achievements (user_id, achievement_code) VALUES ('a0000000-0000-4000-8000-0000000000a1', 'XP_FOR_DEPOSITS')$q$),
 ('non-demo instrument',              $q$INSERT INTO instruments (symbol, name, kind, is_demo) VALUES ('REAL', 'real', 'stock', false)$q$),
-('negative position units',          $q$INSERT INTO positions (portfolio_id, instrument_id, units) VALUES ('b0000000-0000-4000-8000-0000000000b1', 'e0000000-0000-4000-8000-0000000000e1', -1)$q$);
+('negative position units',          $q$INSERT INTO positions (portfolio_id, instrument_id, units) VALUES ('b0000000-0000-4000-8000-0000000000b1', 'e0000000-0000-4000-8000-0000000000e1', -1)$q$),
+-- E1: разделы, карточки, длительность урока
+('unit blank title',                 $q$INSERT INTO learning_units (id, slug, title, display_order) VALUES (gen_random_uuid(), 'assert-unit', '  ', 900)$q$),
+('unit display order 0',             $q$INSERT INTO learning_units (id, slug, title, display_order) VALUES (gen_random_uuid(), 'assert-unit', 't', 0)$q$),
+('module with unknown unit',         $q$UPDATE learning_modules SET unit_id = gen_random_uuid() WHERE id = '10000000-0000-4000-8000-000000000001'$q$),
+('module estimated minutes 0',       $q$UPDATE learning_modules SET estimated_minutes = 0 WHERE id = '10000000-0000-4000-8000-000000000001'$q$),
+('card unknown kind',                $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 900, 'video', 't', 'b')$q$),
+('card blank body',                  $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 901, 'text', 't', ' ')$q$),
+('card duplicate order',             $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'text', 't', 'b'), (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'tip', 't', 'b')$q$);
 
 DO $$
 DECLARE
