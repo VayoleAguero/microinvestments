@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'error_view.dart';
+import 'loading_view.dart';
 
 /// Отрисовка [AsyncValue] без вечных лоадеров: загрузка, ошибка с «Повторить», данные.
 class AsyncSection<T> extends StatelessWidget {
@@ -33,8 +34,8 @@ class AsyncSection<T> extends StatelessWidget {
             )
           : ErrorView(error: error, onRetry: onRetry),
     _ => const Padding(
-      padding: EdgeInsets.all(16),
-      child: Center(child: CircularProgressIndicator()),
+      padding: EdgeInsets.symmetric(vertical: 8),
+      child: SkeletonLines(),
     ),
   };
 }

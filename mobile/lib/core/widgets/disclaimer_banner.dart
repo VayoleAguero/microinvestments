@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
+
 /// Учебные предупреждения (мастер-план §1).
 abstract final class Disclaimers {
   static const virtualMoney =
@@ -25,16 +27,20 @@ class DisclaimerBanner extends StatelessWidget {
       label: 'Предупреждение',
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(Space.m),
         decoration: BoxDecoration(
           color: scheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Radii.field),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 12),
+            Icon(
+              Icons.info_outline_rounded,
+              color: scheme.onSecondaryContainer,
+              size: 20,
+            ),
+            const SizedBox(width: Space.m),
             Expanded(
               child: Text(
                 text,

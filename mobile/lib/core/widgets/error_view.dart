@@ -22,10 +22,18 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              offline ? Icons.cloud_off_outlined : Icons.error_outline,
-              size: 48,
-              color: Theme.of(context).colorScheme.outline,
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
+                size: 44,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 16),
             Text(

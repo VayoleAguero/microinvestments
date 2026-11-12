@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+
+import '../../../core/widgets/streak_widgets.dart';
 
 import '../data/streak_repository.dart';
 
@@ -82,56 +83,13 @@ class _StreakBody extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        _WeekRow(week: s.week),
+        WeekStrip(
+          days: [
+            for (final d in s.week) (date: d.date, completed: d.completed),
+          ],
+        ),
         const SizedBox(height: 8),
         Text(hint, key: const Key('streak-hint')),
-      ],
-    );
-  }
-}
-
-class _WeekRow extends StatelessWidget {
-  const _WeekRow({required this.week});
-  final List<StreakDay> week;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final weekday = DateFormat.E('ru');
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        for (final (i, d) in week.indexed)
-          Semantics(
-            label:
-                '${DateFormat.MMMMd('ru').format(d.date)}: '
-                '${d.completed ? 'занятие было' : 'занятия не было'}',
-            excludeSemantics: true,
-            child: Column(
-              children: [
-                Text(weekday.format(d.date), style: text.labelSmall),
-                const SizedBox(height: 4),
-                Container(
-                  key: Key('streak-day-$i'),
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: d.completed
-                        ? scheme.primary
-                        : scheme.surfaceContainerHighest,
-                    border: i == week.length - 1
-                        ? Border.all(color: scheme.primary, width: 2)
-                        : null,
-                  ),
-                  child: d.completed
-                      ? Icon(Icons.check, size: 18, color: scheme.onPrimary)
-                      : null,
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
