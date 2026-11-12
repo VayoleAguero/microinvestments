@@ -50,7 +50,8 @@ BEGIN
     END IF;
 
     IF (SELECT count(*) FROM achievement_definitions
-        WHERE code IN ('FIRST_LESSON_PASSED', 'THREE_LESSONS_PASSED', 'HALF_COURSE', 'COURSE_COMPLETED')) <> 4 THEN
+        WHERE code IN ('FIRST_LESSON_PASSED', 'THREE_LESSONS_PASSED', 'HALF_COURSE', 'COURSE_COMPLETED',
+                       'STREAK_3', 'STREAK_7', 'STREAK_30')) <> 7 THEN
         RAISE EXCEPTION 'seed: required achievement definitions are missing';
     END IF;
 

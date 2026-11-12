@@ -78,13 +78,13 @@ func TestAchievementsAndProgressThroughCourse(t *testing.T) {
 	}
 	wantProgress(0, 0)
 
-	// Справочник нового пользователя: 4 общих + 5 за разделы, все заблокированы.
+	// Справочник нового пользователя: 4 за уроки и курс + 3 за серии + 5 за разделы, все заблокированы.
 	list := s.Do(t, http.MethodGet, achievementsPath, token, nil)
 	if list.Status != http.StatusOK {
 		t.Fatalf("%d %s", list.Status, list.Body)
 	}
 	items := list.JSON(t)["items"].([]any)
-	if len(items) != 4+courseUnits {
+	if len(items) != 7+courseUnits {
 		t.Fatalf("achievements: %s", list.Body)
 	}
 	for i, it := range items {
@@ -171,7 +171,11 @@ func TestAchievementsAndProgressThroughCourse(t *testing.T) {
 		t.Fatal("achievements list unstable")
 	}
 	for _, it := range a1.JSON(t)["items"].([]any) {
-		if a := it.(map[string]any); a["unlocked"] != true || a["earned_at"] == nil {
+		a := it.(map[string]any)
+		if strings.HasPrefix(a["code"].(string), "STREAK_") {
+			continue // серии — за дни подряд, здесь весь курс за один день
+		}
+		if a["unlocked"] != true || a["earned_at"] == nil {
 			t.Fatalf("not unlocked: %v", a)
 		}
 	}

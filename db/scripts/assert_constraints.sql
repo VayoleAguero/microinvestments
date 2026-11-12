@@ -50,7 +50,11 @@ INSERT INTO _constraint_cases VALUES
 ('module estimated minutes 0',       $q$UPDATE learning_modules SET estimated_minutes = 0 WHERE id = '10000000-0000-4000-8000-000000000001'$q$),
 ('card unknown kind',                $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 900, 'video', 't', 'b')$q$),
 ('card blank body',                  $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 901, 'text', 't', ' ')$q$),
-('card duplicate order',             $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'text', 't', 'b'), (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'tip', 't', 'b')$q$);
+('card duplicate order',             $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'text', 't', 'b'), (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'tip', 't', 'b')$q$),
+('user blank time zone',             $q$INSERT INTO users (email, password_hash, time_zone) VALUES ('assert-tz@example.org', '$argon2id$x', ' ')$q$),
+('activity day unknown user',        $q$INSERT INTO learning_activity_days (user_id, activity_date, first_attempt_id) VALUES (gen_random_uuid(), current_date, gen_random_uuid())$q$),
+-- день другого пользователя: попытка (если есть) принадлежит не новому пользователю
+('activity day foreign attempt',     $q$WITH u AS (INSERT INTO users (email, password_hash) VALUES ('assert-day@example.org', '$argon2id$x') RETURNING id) INSERT INTO learning_activity_days (user_id, activity_date, first_attempt_id) SELECT u.id, current_date, a.id FROM u CROSS JOIN (SELECT id FROM (SELECT id FROM quiz_attempts LIMIT 1) q UNION ALL SELECT gen_random_uuid() LIMIT 1) a$q$);
 
 DO $$
 DECLARE

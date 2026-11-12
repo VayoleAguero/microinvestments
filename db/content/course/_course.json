@@ -3,6 +3,9 @@
     {"code": "FIRST_LESSON_PASSED", "title": "Первый урок пройден", "description": "Успешно пройден тест первого учебного модуля.", "rule_type": "LESSONS_PASSED_COUNT", "threshold": 1},
     {"code": "THREE_LESSONS_PASSED", "title": "Три урока пройдены", "description": "Успешно пройдены тесты трёх разных учебных модулей.", "rule_type": "LESSONS_PASSED_COUNT", "threshold": 3},
     {"code": "HALF_COURSE", "title": "Половина пути", "description": "Пройдены тесты девяти разных уроков курса.", "rule_type": "LESSONS_PASSED_COUNT", "threshold": 9},
-    {"code": "COURSE_COMPLETED", "title": "Курс пройден", "description": "Успешно пройдены все уроки курса финансовой грамотности.", "rule_type": "COURSE_COMPLETED", "threshold": 0}
+    {"code": "COURSE_COMPLETED", "title": "Курс пройден", "description": "Успешно пройдены все уроки курса финансовой грамотности.", "rule_type": "COURSE_COMPLETED", "threshold": 0},
+    {"code": "STREAK_3", "title": "Три дня подряд", "description": "Вы занимались три дня подряд: успешно сдавали хотя бы один тест в день.", "rule_type": "STREAK_DAYS", "threshold": 3},
+    {"code": "STREAK_7", "title": "Неделя без пропусков", "description": "Серия обучения — 7 дней подряд.", "rule_type": "STREAK_DAYS", "threshold": 7},
+    {"code": "STREAK_30", "title": "Месяц привычки", "description": "Серия обучения — 30 дней подряд.", "rule_type": "STREAK_DAYS", "threshold": 30}
   ]
 }
