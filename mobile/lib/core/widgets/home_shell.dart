@@ -9,14 +9,30 @@ class HomeShell extends StatelessWidget {
   final Widget child;
 
   static const tabs = [
-    (path: '/home', icon: Icons.home_outlined, label: 'Главная'),
     (
-      path: '/portfolio',
-      icon: Icons.account_balance_wallet_outlined,
-      label: 'Портфель',
+      path: '/home',
+      icon: Icons.home_outlined,
+      selected: Icons.home_rounded,
+      label: 'Главная',
     ),
-    (path: '/learning', icon: Icons.school_outlined, label: 'Обучение'),
-    (path: '/profile', icon: Icons.person_outline, label: 'Профиль'),
+    (
+      path: '/goals',
+      icon: Icons.flag_outlined,
+      selected: Icons.flag_rounded,
+      label: 'Цели',
+    ),
+    (
+      path: '/learning',
+      icon: Icons.school_outlined,
+      selected: Icons.school_rounded,
+      label: 'Обучение',
+    ),
+    (
+      path: '/profile',
+      icon: Icons.person_outline_rounded,
+      selected: Icons.person_rounded,
+      label: 'Профиль',
+    ),
   ];
 
   @override
@@ -29,7 +45,11 @@ class HomeShell extends StatelessWidget {
         onDestinationSelected: (i) => context.go(tabs[i].path),
         destinations: [
           for (final t in tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
+            NavigationDestination(
+              icon: Icon(t.icon),
+              selectedIcon: Icon(t.selected),
+              label: t.label,
+            ),
         ],
       ),
     );

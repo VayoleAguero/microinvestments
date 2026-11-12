@@ -38,8 +38,17 @@ void main() {
       expect(find.text('Главная'), findsWidgets);
       expect(find.text('Виртуальные средства'), findsOneWidget);
       expect(find.text('0,00 ₽'), findsOneWidget);
-      expect(find.textContaining('Целей пока нет'), findsOneWidget);
-      expect(find.text('Расчётный сценарий'), findsOneWidget);
+      expect(find.text('Учебный'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('Целей пока нет'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Расчётный сценарий'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.scrollUntilVisible(
         find.byKey(const Key('learning-progress')),
         200,
@@ -107,6 +116,13 @@ void main() {
       ),
     );
     await app.pump(tester);
+    await tester.scrollUntilVisible(
+      find.text('Новая цель'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Новая цель'));
     await tester.pumpAndSettle();
     await fill(tester);

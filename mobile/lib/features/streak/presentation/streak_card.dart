@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/streak_widgets.dart';
-
 import '../data/streak_repository.dart';
 
 /// Серия дней обучения на главной: число дней, 7 последних дней и подсказка.
@@ -14,25 +17,19 @@ class StreakCard extends ConsumerWidget {
     // Синхронизация пояса устройства с сервером — фоном, без влияния на экран.
     ref.watch(timeZoneSyncProvider);
     final streak = ref.watch(streakProvider);
-    return Card(
+    return AppCard(
       key: const Key('streak-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: streak.when(
-          data: (s) => _StreakBody(streak: s),
-          loading: () => const SizedBox(
-            height: 72,
-            child: Center(child: CircularProgressIndicator()),
-          ),
-          error: (_, _) => Row(
-            children: [
-              const Expanded(child: Text('Серия занятий сейчас недоступна')),
-              TextButton(
-                onPressed: () => ref.invalidate(streakProvider),
-                child: const Text('Повторить'),
-              ),
-            ],
-          ),
+      child: streak.when(
+        data: (s) => _StreakBody(streak: s),
+        loading: () => const SkeletonLines(lines: 3),
+        error: (_, _) => Row(
+          children: [
+            const Expanded(child: Text('Серия занятий сейчас недоступна')),
+            TextButton(
+              onPressed: () => ref.invalidate(streakProvider),
+              child: const Text('Повторить'),
+            ),
+          ],
         ),
       ),
     );
@@ -49,6 +46,7 @@ class _StreakBody extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final active = s.current > 0;
+    final app = AppColors.of(context);
     final hint = s.todayCompleted
         ? 'Сегодня занятие выполнено'
         : (s.atRisk
@@ -60,13 +58,23 @@ class _StreakBody extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(
-              Icons.local_fire_department,
-              size: 36,
-              color: active ? scheme.tertiary : scheme.outline,
-              semanticLabel: 'Серия занятий',
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: active
+                    ? app.streakContainer
+                    : scheme.surfaceContainerHigh,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.local_fire_department_rounded,
+                size: 32,
+                color: active ? app.streak : scheme.outline,
+                semanticLabel: 'Серия занятий',
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: Space.m),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,7 +90,7 @@ class _StreakBody extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: Space.l),
         WeekStrip(
           days: [
             for (final d in s.week) (date: d.date, completed: d.completed),

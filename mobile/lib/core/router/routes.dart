@@ -38,12 +38,12 @@ final List<RouteBase> appRoutes = [
         HomeShell(location: state.uri.path, child: child),
     routes: [
       GoRoute(path: '/home', builder: (_, _) => const DashboardScreen()),
-      GoRoute(path: '/portfolio', builder: (_, _) => const PortfolioScreen()),
+      GoRoute(path: '/goals', builder: (_, _) => const GoalsListScreen()),
       GoRoute(path: '/learning', builder: (_, _) => const LearningListScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
     ],
   ),
-  GoRoute(path: '/goals', builder: (_, _) => const GoalsListScreen()),
+  GoRoute(path: '/portfolio', builder: (_, _) => const PortfolioScreen()),
   GoRoute(path: '/portfolio/history', builder: (_, _) => const HistoryScreen()),
   GoRoute(
     path: '/portfolio/contribute',
