@@ -55,6 +55,7 @@ func NewHandler(d Deps) http.Handler {
 	}
 	if d.Users != nil && private != nil {
 		private("GET /api/v1/me", d.Users.Me)
+		private("PATCH /api/v1/me", d.Users.Patch)
 	}
 	if d.Goals != nil && private != nil {
 		private("POST /api/v1/goals", d.Goals.Create)

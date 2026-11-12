@@ -22,6 +22,7 @@ type User struct {
 	Email        string
 	PasswordHash string
 	CreatedAt    time.Time
+	TimeZone     string
 }
 
 // Users — доступ к users/portfolios.
@@ -83,13 +84,56 @@ func (u *Users) ByEmail(ctx context.Context, email string) (User, error) {
 func (u *Users) ByID(ctx context.Context, id uuid.UUID) (User, error) {
 	var user User
 	err := u.db.QueryRowContext(ctx,
-		`SELECT id, email, created_at FROM users WHERE id = $1`, id,
-	).Scan(&user.ID, &user.Email, &user.CreatedAt)
+		`SELECT id, email, created_at, time_zone FROM users WHERE id = $1`, id,
+	).Scan(&user.ID, &user.Email, &user.CreatedAt, &user.TimeZone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("select user by id: %w", err)
+	}
+	return user, nil
+}
+
+// ErrTimeZoneChangeTooSoon — пояс уже меняли менее minInterval назад.
+type ErrTimeZoneChangeTooSoon struct{ RetryAfter time.Duration }
+
+func (e ErrTimeZoneChangeTooSoon) Error() string { return "time zone changed too recently" }
+
+// SetTimeZone меняет часовой пояс пользователя не чаще раза в minInterval (E2: нельзя
+// «добыть» лишний день серии, прыгая по поясам). Тот же пояс — без изменений. Строка
+// пользователя блокируется, поэтому параллельные смены не обходят лимит.
+func (u *Users) SetTimeZone(ctx context.Context, id uuid.UUID, tz string, now time.Time, minInterval time.Duration) (User, error) {
+	var user User
+	err := WithTx(ctx, u.db, func(tx *sql.Tx) error {
+		var changed sql.NullTime
+		err := tx.QueryRowContext(ctx,
+			`SELECT id, email, created_at, time_zone, time_zone_changed_at FROM users WHERE id = $1 FOR UPDATE`, id,
+		).Scan(&user.ID, &user.Email, &user.CreatedAt, &user.TimeZone, &changed)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("select user for time zone: %w", err)
+		}
+		if user.TimeZone == tz {
+			return nil
+		}
+		if changed.Valid {
+			if wait := changed.Time.Add(minInterval).Sub(now); wait > 0 {
+				return ErrTimeZoneChangeTooSoon{RetryAfter: wait}
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE users SET time_zone = $2, time_zone_changed_at = $3, updated_at = $3 WHERE id = $1`,
+			id, tz, now); err != nil {
+			return fmt.Errorf("update time zone: %w", err)
+		}
+		user.TimeZone = tz
+		return nil
+	})
+	if err != nil {
+		return User{}, err
 	}
 	return user, nil
 }

@@ -52,7 +52,7 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Health: &health.Handler{DB: db, Calculation: calc.Healthy},
 		Tokens: tokens,
 		Auth:   auth.NewHandler(auth.NewService(userRepo, hasher, tokens, perKey, perIP)),
-		Users:  users.NewHandler(userRepo),
+		Users:  users.NewHandler(userRepo, now),
 		Goals:  goals.NewHandler(goals.NewService(goalRepo)),
 
 		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),

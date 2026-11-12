@@ -24,6 +24,11 @@ func checkCoreWorks(t *testing.T, u *client) {
 	expect(t, u.do(t, "GET", "/api/v1/portfolios/"+u.portfolio+"/transactions", nil, ""), 200, "история")
 	expect(t, u.do(t, "GET", "/api/v1/learning/modules", nil, ""), 200, "модули")
 	expect(t, u.do(t, "POST", "/api/v1/learning/modules/"+module1+"/attempts", answers(module1), newKey()), 201, "попытка без Rust")
+	st := u.do(t, "GET", "/api/v1/learning/streak", nil, "")
+	expect(t, st, 200, "стрик без Rust")
+	if b := st.JSON(t); b["today_completed"] != true || b["current_streak"].(float64) < 1 {
+		t.Errorf("стрик без Rust: %s", st.Body)
+	}
 	expect(t, u.do(t, "GET", "/api/v1/achievements", nil, ""), 200, "достижения")
 }
 

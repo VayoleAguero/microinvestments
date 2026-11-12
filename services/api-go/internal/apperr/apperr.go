@@ -25,6 +25,7 @@ const (
 	KindCalculationUnavailable
 	KindBadGateway
 	KindModuleLocked
+	KindTimeZoneChangeLimit
 )
 
 // Error — прикладная ошибка с безопасным для клиента сообщением.
@@ -120,4 +121,9 @@ func Internal(cause error) *Error {
 // ModuleLocked — учебный модуль заблокирован: предыдущий урок курса ещё не пройден.
 func ModuleLocked() *Error {
 	return &Error{Kind: KindModuleLocked, Message: "Сначала пройдите предыдущий урок"}
+}
+
+// TimeZoneChangeLimit — часовой пояс уже меняли в последние 24 часа.
+func TimeZoneChangeLimit(retryAfter int) *Error {
+	return &Error{Kind: KindTimeZoneChangeLimit, Message: "Часовой пояс можно менять не чаще раза в сутки", RetryAfterSeconds: retryAfter}
 }
