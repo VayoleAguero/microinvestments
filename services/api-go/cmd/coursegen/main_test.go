@@ -89,10 +89,12 @@ func TestValidateRejectsBadContent(t *testing.T) {
 	l.Questions = append([]question(nil), l.Questions...)
 	l.Questions[0].Correct = 9
 	l.Cards = l.Cards[:2]
+	l.Summary = "Купите акции прямо сейчас"
 	lessons[0] = l
 	bad.Units[0].Lessons = lessons
 	err = bad.validate()
-	if err == nil || !strings.Contains(err.Error(), "correct вне диапазона") || !strings.Contains(err.Error(), "карточек 2") {
+	if err == nil || !strings.Contains(err.Error(), "correct вне диапазона") || !strings.Contains(err.Error(), "карточек 2") ||
+		!strings.Contains(err.Error(), "запрещённое слово \"купите\"") {
 		t.Fatalf("ожидались ошибки проверки, получено: %v", err)
 	}
 }

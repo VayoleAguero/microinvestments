@@ -8,7 +8,8 @@ start=$SECONDS
 
 EMAIL="smoke+$(date +%s)$RANDOM@example.org"
 PASS="Smoke_Test_Pass_$RANDOM$RANDOM"
-M1=10000000-0000-4000-8000-000000000001
+M1=$(module_id 0)
+M2=$(module_id 1)
 
 req 200 GET /healthz
 req 200 GET /readyz
@@ -36,17 +37,15 @@ check "повтор тем же ключом — та же операция" ".t
 req 200 POST /api/v1/projections '{"initial_amount":"1500.00","periodic_contribution":"1500.00","months":12,"annual_rate_percent":"6.0000"}'
 check "прогноз: 13 точек, внесено 19500.00" '(.points | length) == 13 and .total_contributed == "19500.00"'
 
-req 200 GET /api/v1/learning/modules
-check "3 учебных модуля" '(.items | length) == 3'
+req 200 GET /api/v1/learning/course
+check "курс: 5 разделов, 17 уроков" '(.units | length) == 5 and .total_modules == 17'
 req 200 GET "/api/v1/learning/modules/$M1"
-check "правильные ответы не раскрываются" '[.. | objects | has("is_correct")] | any | not'
+check "правильные ответы и пояснения не раскрываются" '[.. | objects | (has("is_correct") or has("explanation"))] | any | not'
 
-ANSWERS='{"answers":[
- {"question_id":"20000000-0000-4000-8000-000000000011","option_id":"30000000-0000-4000-8000-000000000112"},
- {"question_id":"20000000-0000-4000-8000-000000000012","option_id":"30000000-0000-4000-8000-000000000121"},
- {"question_id":"20000000-0000-4000-8000-000000000013","option_id":"30000000-0000-4000-8000-000000000133"}]}'
-req 201 POST "/api/v1/learning/modules/$M1/attempts" "$ANSWERS" "$(uuid)"
-check "урок 1 пройден на 3/3" '.passed == true and .score == 3'
+req 409 POST "/api/v1/learning/modules/$M2/attempts" "$(module_answers 1)" "$(uuid)"
+check "урок 2 закрыт до прохождения урока 1" '.error.code == "MODULE_LOCKED"'
+req 201 POST "/api/v1/learning/modules/$M1/attempts" "$(module_answers 0)" "$(uuid)"
+check "урок 1 пройден на 5/5, разбор по 5 вопросам" '.passed == true and .score == 5 and (.results | length) == 5'
 
 req 200 GET /api/v1/achievements
 check "получено достижение FIRST_LESSON_PASSED" '[.items[] | select(.unlocked) | .code] == ["FIRST_LESSON_PASSED"]'

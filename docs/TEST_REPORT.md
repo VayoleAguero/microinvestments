@@ -227,3 +227,28 @@
 ## Детали P1
 
 Проверенные ограничения (`assert_constraints.sql`): канонический email, уникальность email, только Argon2id-хэши, `period_months` 0/601, пустой `title`, `target_amount < 1.00`, `contribution_amount = 0`, валюта ≠ RUB, сумма взноса 0 и > 1 000 000.00, `operation_type` ≠ CONTRIBUTION, взнос в чужой портфель (составной FK), повтор `idempotency_key`, `request_hash` не hex, второй верный вариант, ответ вариантом другого вопроса, `score > total`, дубль достижения, неизвестный код достижения, не-демо инструмент, отрицательные `units`.
+
+## E1 — курс финансовой грамотности (2026-11-12)
+
+| Команда | Код | Время | Результат |
+|---|---|---|---|
+| `go run ./cmd/coursegen -check` + `go test ./cmd/coursegen` (контейнер `golang:1.27.4`) | 0 | <1 s | 5 разделов, 17 уроков; сгенерированные файлы актуальны; проверка контента отклоняет плохие данные и запрещённые слова |
+| `db-migrate` на БД со старым seed и попыткой по модулю 1 → новый seed ×2 | 0 | — | `assert_seed` OK, `assert_constraints` OK (29 случаев), попытка и её ответы сохранены; 85 карточек / 85 вопросов / 255 вариантов / 9 достижений / 5 разделов |
+| `migrate down 1 → up`, seed ×2, assert'ы | 0 | — | OK |
+| `make test-integration` (`-race`) | 0 | ~1 мин | все пакеты ok, в т.ч. `learning`: блокировка, разбор, весь курс с наградами на каждом шаге, конкурентная сдача последнего урока раздела, перенос прогресса старого модуля |
+| `make test-contract` | 0 | <1 s | examples соответствуют схемам |
+| `make test-e2e-docker` | 0 | 19 s | 18/18 PASS (в т.ч. отказ Rust, перезапуск Go, отсутствие утечек вне `results`) |
+| `make smoke` | 0 | 3 s | SMOKE OK, включая 409 `MODULE_LOCKED` и разбор 5/5 |
+| `make acceptance` | 0 | 14 s | шаги 3–14 OK, прогресс 3 из 17 |
+| `flutter analyze` / `flutter test` | 0 / 0 | 30 s | без замечаний / 112 passed |
+| `flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080` | 0 | 01:13 | All tests passed: … → 3 урока по карточкам → «Получено 2 из 9» → главная |
+| Rust fmt/clippy/test (контейнер `rust:1.99.1-slim-bookworm`) | 0 | ~1 мин | 35 тестов ok |
+| `make lint` на хосте | 2 | — | `cargo clippy`: SAC блокирует `serde_derive-*.dll` (R-02); Go/Dart/Rust-части прогнаны отдельно → 0 |
+
+Найдено и исправлено:
+
+| Дефект | Как найден | Исправление |
+|---|---|---|
+| В генерируемом seed не было `;` после вставки карточек | `db-migrate` на тестовом стенде | `cmd/coursegen` |
+| При переходе урок → урок оставалась последняя страница карточек предыдущего урока | Flutter integration test на эмуляторе (урок 2) | `ValueKey` по id в маршруте и widget-тест |
+| `LinearProgressIndicator` с `semanticsValue` внутри `PageView` вызывал assert семантики в flutter_test | widget-тесты | semantics-параметры убраны, страница показана текстом «N / M» |

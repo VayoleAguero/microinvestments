@@ -24,12 +24,9 @@ wait_ready() { # wait_ready up|down
 restore_rust() { "${COMPOSE[@]}" start calculation-rust >/dev/null 2>&1 || true; }
 trap 'restore_rust; rm -f "$BODY_FILE" "$REQ_FILE"' EXIT
 
-M=(10000000-0000-4000-8000-000000000001 10000000-0000-4000-8000-000000000002 10000000-0000-4000-8000-000000000003)
-ANS=(
- '{"answers":[{"question_id":"20000000-0000-4000-8000-000000000011","option_id":"30000000-0000-4000-8000-000000000112"},{"question_id":"20000000-0000-4000-8000-000000000012","option_id":"30000000-0000-4000-8000-000000000121"},{"question_id":"20000000-0000-4000-8000-000000000013","option_id":"30000000-0000-4000-8000-000000000133"}]}'
- '{"answers":[{"question_id":"20000000-0000-4000-8000-000000000021","option_id":"30000000-0000-4000-8000-000000000211"},{"question_id":"20000000-0000-4000-8000-000000000022","option_id":"30000000-0000-4000-8000-000000000222"},{"question_id":"20000000-0000-4000-8000-000000000023","option_id":"30000000-0000-4000-8000-000000000233"}]}'
- '{"answers":[{"question_id":"20000000-0000-4000-8000-000000000031","option_id":"30000000-0000-4000-8000-000000000312"},{"question_id":"20000000-0000-4000-8000-000000000032","option_id":"30000000-0000-4000-8000-000000000321"},{"question_id":"20000000-0000-4000-8000-000000000033","option_id":"30000000-0000-4000-8000-000000000332"}]}'
-)
+# Первые три урока курса по порядку (открываются последовательно) и верные ответы к ним.
+M=("$(module_id 0)" "$(module_id 1)" "$(module_id 2)")
+ANS=("$(module_answers 0)" "$(module_answers 1)" "$(module_answers 2)")
 
 req 200 GET /readyz
 check "стенд готов: postgres и calculation up" '.components.postgres == "up" and .components.calculation == "up"'
@@ -76,15 +73,15 @@ echo "     расчётная стоимость: $(json .estimated_final_value)
 
 step "9: 1-й учебный модуль — первое достижение"
 req 201 POST "/api/v1/learning/modules/${M[0]}/attempts" "${ANS[0]}" "$(uuid)"
-check "PASS 3/3 и FIRST_LESSON_PASSED" '.passed == true and .score == 3 and ([.new_achievements[].code] == ["FIRST_LESSON_PASSED"])'
+check "PASS 5/5 и FIRST_LESSON_PASSED" '.passed == true and .score == 5 and (.results | length) == 5 and ([.new_achievements[].code] == ["FIRST_LESSON_PASSED"])'
 
-step "10: ещё 2 урока — 3/3 и второе достижение"
+step "10: ещё 2 урока по порядку — 3 из 17 и второе достижение"
 req 201 POST "/api/v1/learning/modules/${M[1]}/attempts" "${ANS[1]}" "$(uuid)"
 check "урок 2 пройден" '.passed == true'
 req 201 POST "/api/v1/learning/modules/${M[2]}/attempts" "${ANS[2]}" "$(uuid)"
 check "урок 3 пройден и THREE_LESSONS_PASSED" '.passed == true and ([.new_achievements[].code] == ["THREE_LESSONS_PASSED"])'
 req 200 GET /api/v1/learning/progress
-check "прогресс 3/3" '.passed_modules == 3 and .total_modules == 3'
+check "прогресс 3 из 17" '.passed_modules == 3 and .total_modules == 17 and .total_units == 5'
 
 step "11: выход и повторный вход — состояние сохранено"
 TOKEN=""
@@ -121,7 +118,7 @@ wait_ready up
 req 200 GET "/api/v1/portfolios/$PORTFOLIO"
 check "после перезапуска Go сумма 1600.00" '.total_contributed == "1600.00"'
 req 200 GET /api/v1/learning/progress
-check "после перезапуска Go прогресс 3/3" '.passed_modules == 3'
+check "после перезапуска Go прогресс 3 из 17" '.passed_modules == 3'
 
 step "14: второй пользователь не видит портфель первого — 404"
 OWNER_TOKEN=$TOKEN

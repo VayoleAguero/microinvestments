@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:go_router/go_router.dart';
 
 import '../../features/achievements/presentation/achievements_screen.dart';
@@ -60,7 +61,11 @@ final List<RouteBase> appRoutes = [
   ),
   GoRoute(
     path: '/learning/:id',
-    builder: (_, s) => LessonScreen(id: s.pathParameters['id']!),
+    builder: (_, s) => LessonScreen(
+      // Ключ по id: при переходе урок → урок State не переиспользуется (страница карточек).
+      key: ValueKey('lesson-${s.pathParameters['id']}'),
+      id: s.pathParameters['id']!,
+    ),
   ),
   GoRoute(
     path: '/learning/:id/quiz',

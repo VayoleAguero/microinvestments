@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -115,10 +116,10 @@ func TestNFR02_NoSensitiveFields(t *testing.T) {
 	}
 	for _, p := range []string{"/api/v1/me", "/api/v1/learning/modules", "/api/v1/learning/modules/" + module1,
 		"/api/v1/learning/modules/" + module2, "/api/v1/learning/modules/" + module3, "/api/v1/achievements",
-		"/api/v1/learning/progress", "/api/v1/portfolios"} {
+		"/api/v1/learning/progress", "/api/v1/learning/course", "/api/v1/portfolios"} {
 		r := u.do(t, "GET", p, nil, "")
 		expect(t, r, 200, p)
-		for _, bad := range []string{"password", "is_correct", "correct_option", "request_hash", "idempotency_key"} {
+		for _, bad := range []string{"password", "is_correct", "correct_option", "explanation", "request_hash", "idempotency_key"} {
 			if strings.Contains(string(r.Body), `"`+bad) {
 				t.Errorf("GET %s содержит поле %s", p, bad)
 			}
@@ -126,7 +127,15 @@ func TestNFR02_NoSensitiveFields(t *testing.T) {
 	}
 	r := u.do(t, "POST", "/api/v1/learning/modules/"+module1+"/attempts", answers(module1), newKey())
 	expect(t, r, 201, "attempt")
-	if strings.Contains(string(r.Body), "correct") {
-		t.Errorf("результат попытки раскрывает правильные ответы: %s", r.Body)
+	// Разбор (results) с верным вариантом и пояснением — контракт E1: только по уже отправленной
+	// попытке. Вне results правильность не раскрывается.
+	body := r.JSON(t)
+	results, _ := body["results"].([]any)
+	delete(body, "results")
+	if rest, _ := json.Marshal(body); strings.Contains(string(rest), "correct") {
+		t.Errorf("результат попытки вне results раскрывает правильные ответы: %s", rest)
+	}
+	if len(results) != len(correct[module1]) {
+		t.Errorf("results: %d, ожидалось %d", len(results), len(correct[module1]))
 	}
 }

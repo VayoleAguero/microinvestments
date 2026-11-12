@@ -92,13 +92,15 @@ curl -s -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
 docker compose pause calculation-rust                      # прогноз → 503 через ~2 s, взносы/цели работают
 docker compose unpause calculation-rust
 
-# обучение: уроки без ключей ответов, сдача теста (оценивает сервер), прогресс и достижения
-M=10000000-0000-4000-8000-000000000001
-curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/modules/$M   # вопросы и варианты (id, label)
+# обучение: курс из 5 разделов и 17 уроков (открываются по очереди), карточки без ключей ответов,
+# сдача теста (оценивает сервер) с разбором, прогресс и достижения. Контент — db/content/course/*.json
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/course   # разделы, уроки, статусы
+M=10000000-0000-4000-8000-000000000004                     # первый урок курса
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/modules/$M   # карточки, вопросы и варианты (id, label)
 curl -s -H "Authorization: Bearer <token>" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
   -d '{"answers":[{"question_id":"<qid>","option_id":"<oid>"}, …]}' \
-  localhost:8080/api/v1/learning/modules/$M/attempts       # 201 {score,total,passed,new_achievements}; повтор → 200
-curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/progress   # {"progress_percent":33,…}
+  localhost:8080/api/v1/learning/modules/$M/attempts       # 201 {score,total,passed,new_achievements,results}; повтор → 200; закрытый урок → 409 MODULE_LOCKED
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/progress   # {"passed_modules":1,"total_modules":17,"progress_percent":5,…}
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/achievements
 ```
 

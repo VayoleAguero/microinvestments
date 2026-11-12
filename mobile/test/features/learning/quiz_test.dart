@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:microinvest_edu/core/network/api_error.dart';
 import 'package:microinvest_edu/core/network/idempotency.dart';
 import 'package:microinvest_edu/features/learning/data/learning_repository.dart';
@@ -291,4 +292,30 @@ void main() {
       expect(find.text('Тест пройден'), findsOneWidget);
     },
   );
+
+  testWidgets('переход урок → урок открывает новый урок с первой страницы', (
+    tester,
+  ) async {
+    when(() => app.learning.module('m2')).thenAnswer(
+      (_) async => const ModuleDetail(
+        id: 'm2',
+        title: 'Второй урок',
+        body: 'Вводный текст второго урока.',
+        questions: [],
+        cards: [LessonCard(CardKind.tip, 'Совет', 'Короткий совет.')],
+      ),
+    );
+    await app.pump(tester, size: const Size(400, 900));
+    await tester.tap(find.text('Обучение').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('module-$m1')));
+    await tester.pumpAndSettle();
+    await nextToQuizPage(tester);
+    expect(find.text('5 / 5'), findsOneWidget);
+    tester.element(find.byType(Navigator).first).go('/learning/m2');
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.text('Вводный текст второго урока.'), findsOneWidget);
+    expect(find.byKey(const Key('lesson-next')), findsOneWidget);
+  });
 }

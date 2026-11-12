@@ -65,9 +65,10 @@ func TestNFR03_SameKeyDifferentBody409(t *testing.T) {
 
 	akey := newKey()
 	expect(t, u.do(t, "POST", "/api/v1/learning/modules/"+module1+"/attempts", answers(module1), akey), 201, "попытка")
-	wrong := answers(module1)
-	wrong["answers"].([]map[string]string)[0]["option_id"] = "30000000-0000-4000-8000-000000000111"
-	r = u.do(t, "POST", "/api/v1/learning/modules/"+module1+"/attempts", wrong, akey)
+	bad := answers(module1)
+	first := bad["answers"].([]map[string]string)[0]
+	first["option_id"] = wrong[module1][first["question_id"]]
+	r = u.do(t, "POST", "/api/v1/learning/modules/"+module1+"/attempts", bad, akey)
 	expect(t, r, 409, "тот же ключ попытки, другие ответы")
 	// тот же ключ на другой модуль — тоже другой запрос
 	r = u.do(t, "POST", "/api/v1/learning/modules/"+module2+"/attempts", answers(module2), akey)

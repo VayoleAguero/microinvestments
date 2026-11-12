@@ -58,6 +58,14 @@ func UnitAchievementCode(slug string) string {
 	return "UNIT_COMPLETED_" + strings.ToUpper(strings.ReplaceAll(slug, "-", "_"))
 }
 
+// forbiddenWords — названия реальных банков, брокеров, бирж и призывы купить: курс учебный,
+// без рекомендаций конкретных продуктов (AGENTS.md: «никаких реальных денег/брокеров»).
+var forbiddenWords = []string{
+	"тинькофф", "т-банк", "сбербанк", "втб", "альфа-банк", "газпромбанк", "райффайзен",
+	"финам", "бкс", "фридом", "freedom", "interactive brokers", "binance", "bybit",
+	"купите", "покупайте", "рекомендуем купить", "рекомендуем вложить",
+}
+
 var cardKinds = map[string]bool{"text": true, "example": true, "tip": true, "term": true, "warning": true}
 
 type achievement struct {
@@ -280,6 +288,14 @@ func (c Course) validate() error {
 		}
 		codes[a.Code] = true
 	}
+	for _, text := range c.texts() {
+		lower := strings.ToLower(text)
+		for _, word := range forbiddenWords {
+			if strings.Contains(lower, word) {
+				fail("запрещённое слово %q (реальные бренды и призывы купить недопустимы): %.60s…", word, text)
+			}
+		}
+	}
 	if len(errs) > 0 {
 		return errors.New("контент курса не прошёл проверку:\n  " + strings.Join(errs, "\n  "))
 	}
@@ -498,4 +514,26 @@ func renderDart(c Course) []byte {
 	}
 	w("};\n")
 	return []byte(b.String())
+}
+
+// texts — все тексты курса, которые видит пользователь.
+func (c Course) texts() []string {
+	var out []string
+	for _, u := range c.Units {
+		out = append(out, u.Title, u.Description, u.Achievement.Title, u.Achievement.Description)
+		for _, l := range u.Lessons {
+			out = append(out, l.Title, l.Summary, l.Body)
+			for _, cd := range l.Cards {
+				out = append(out, cd.Title, cd.Body)
+			}
+			for _, q := range l.Questions {
+				out = append(out, q.Prompt, q.Explanation)
+				out = append(out, q.Options...)
+			}
+		}
+	}
+	for _, a := range c.Achievements {
+		out = append(out, a.Title, a.Description)
+	}
+	return out
 }

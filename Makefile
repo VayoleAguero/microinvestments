@@ -10,7 +10,7 @@ GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_de
 	-e TEST_CALCULATION_URL=http://calculation-rust:8081
 
 .PHONY: up up-dev down ps logs destroy-volumes \
-	lint lint-contracts test-contract ci-local load-test test test-go test-rust test-flutter test-integration test-e2e smoke acceptance \
+	lint lint-contracts test-contract ci-local load-test test test-go test-rust test-flutter test-integration test-e2e test-e2e-docker smoke acceptance \
 	verify-no-secrets reset-test-db test-stand
 
 # Production-like стенд: наружу опубликован только api-go:8080 (compose.yaml).
@@ -77,6 +77,16 @@ test-integration: test-stand
 test-e2e: test-stand
 	cd tests/e2e && E2E_BASE_URL=http://127.0.0.1:18080 COMPOSE_PROJECT=microinvest-test \
 		go test -tags=e2e -count=1 -v ./...
+
+# То же в контейнере (Go + docker CLI, docker — через сокет хоста): обход R-02, когда на хосте
+# блокируется запуск *.test.exe / link.exe (Windows Smart App Control).
+test-e2e-docker: test-stand
+	docker build -q -t microinvest-e2e-runner tests/e2e/runner >/dev/null
+	MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_default \
+		-v /var/run/docker.sock:/var/run/docker.sock -v "$(CURDIR):/repo" \
+		-v microinvest-gomod:/go/pkg/mod -v microinvest-gocache:/root/.cache/go-build \
+		-e E2E_BASE_URL=http://api-go:8080 -e COMPOSE_PROJECT=microinvest-test \
+		-w /repo/tests/e2e microinvest-e2e-runner go test -tags=e2e -count=1 -v ./...
 
 smoke:
 	bash scripts/smoke.sh

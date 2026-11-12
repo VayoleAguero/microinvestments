@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -41,29 +42,33 @@ var (
 	passwords   []string
 )
 
-const (
-	module1 = "10000000-0000-4000-8000-000000000001"
-	module2 = "10000000-0000-4000-8000-000000000002"
-	module3 = "10000000-0000-4000-8000-000000000003"
-)
+// Первые три урока курса в порядке прохождения: открываются последовательно.
+var module1, module2, module3 string
 
-// Правильные ответы — из db/seeds/001_learning.sql (API их не раскрывает).
-var correct = map[string][][2]string{
-	module1: {
-		{"20000000-0000-4000-8000-000000000011", "30000000-0000-4000-8000-000000000112"},
-		{"20000000-0000-4000-8000-000000000012", "30000000-0000-4000-8000-000000000121"},
-		{"20000000-0000-4000-8000-000000000013", "30000000-0000-4000-8000-000000000133"},
-	},
-	module2: {
-		{"20000000-0000-4000-8000-000000000021", "30000000-0000-4000-8000-000000000211"},
-		{"20000000-0000-4000-8000-000000000022", "30000000-0000-4000-8000-000000000222"},
-		{"20000000-0000-4000-8000-000000000023", "30000000-0000-4000-8000-000000000233"},
-	},
-	module3: {
-		{"20000000-0000-4000-8000-000000000031", "30000000-0000-4000-8000-000000000312"},
-		{"20000000-0000-4000-8000-000000000032", "30000000-0000-4000-8000-000000000321"},
-		{"20000000-0000-4000-8000-000000000033", "30000000-0000-4000-8000-000000000332"},
-	},
+// correct и wrong — верный и один неверный вариант по вопросу каждого модуля; источник —
+// contracts/fixtures/learning_answer_key.json (генерирует cmd/coursegen; API ответы не раскрывает).
+var correct, wrong map[string]map[string]string
+
+func init() {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "contracts", "fixtures", "learning_answer_key.json"))
+	if err != nil {
+		panic(err)
+	}
+	var key struct {
+		Modules []struct {
+			ModuleID string            `json:"module_id"`
+			Correct  map[string]string `json:"correct"`
+			Wrong    map[string]string `json:"wrong"`
+		} `json:"modules"`
+	}
+	if err := json.Unmarshal(raw, &key); err != nil || len(key.Modules) < 3 {
+		panic(fmt.Sprintf("answer key: %v", err))
+	}
+	correct, wrong = map[string]map[string]string{}, map[string]map[string]string{}
+	for _, m := range key.Modules {
+		correct[m.ModuleID], wrong[m.ModuleID] = m.Correct, m.Wrong
+	}
+	module1, module2, module3 = key.Modules[0].ModuleID, key.Modules[1].ModuleID, key.Modules[2].ModuleID
 }
 
 func env(k, def string) string {
@@ -225,10 +230,16 @@ func (c *client) total(t *testing.T) string {
 	return r.JSON(t)["total_contributed"].(string)
 }
 
+// answers — тело попытки со всеми верными ответами модуля (вопросы по возрастанию id).
 func answers(module string) map[string]any {
+	qs := make([]string, 0, len(correct[module]))
+	for q := range correct[module] {
+		qs = append(qs, q)
+	}
+	sort.Strings(qs)
 	list := []map[string]string{}
-	for _, qa := range correct[module] {
-		list = append(list, map[string]string{"question_id": qa[0], "option_id": qa[1]})
+	for _, q := range qs {
+		list = append(list, map[string]string{"question_id": q, "option_id": correct[module][q]})
 	}
 	return map[string]any{"answers": list}
 }

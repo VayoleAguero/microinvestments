@@ -50,3 +50,13 @@ check() { # check "описание" <условие jq, которое долж
   fi
   echo "ok   $1"
 }
+
+# Ключ ответов учебного курса (генерирует services/api-go/cmd/coursegen) — только для тестов.
+# Модули в нём — в порядке прохождения курса (display_order).
+ANSWER_KEY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/contracts/fixtures/learning_answer_key.json"
+# module_id N — id N-го урока курса (с 0).
+module_id() { jq -r ".modules[$1].module_id" "$ANSWER_KEY" | tr -d '\r'; }
+# module_answers N — тело попытки со всеми верными ответами N-го урока.
+module_answers() {
+  jq -c ".modules[$1].correct | {answers: [to_entries[] | {question_id: .key, option_id: .value}]}" "$ANSWER_KEY" | tr -d '\r'
+}

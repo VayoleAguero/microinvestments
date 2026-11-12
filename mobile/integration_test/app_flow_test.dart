@@ -168,15 +168,21 @@ void main() {
     expect(find.textContaining('гарантия доходности'), findsWidgets);
     await shot('08_projection_result');
 
-    // 7. Три урока: правильные ответы — из fixture, а не из API.
+    // 7. Первые три урока курса (открываются по очереди): правильные ответы — из
+    // fixture, а не из API. Урок листается по карточкам до страницы теста.
     var n = 0;
     for (final MapEntry(key: moduleId, value: answers)
-        in learningModules.entries) {
+        in learningModules.entries.take(3)) {
       n++;
       debugPrint('[flow] 7 lesson $n');
       await go('/learning/$moduleId');
-      await waitFor(find.byKey(const Key('start-quiz')));
+      await waitFor(find.byKey(const Key('lesson-next')));
       if (n == 1) await shot('09_lesson');
+      while (find.byKey(const Key('lesson-next')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('lesson-next')));
+        await tester.pumpAndSettle();
+      }
+      await waitFor(find.byKey(const Key('start-quiz')));
       await tapVisible(find.byKey(const Key('start-quiz')));
       await waitFor(find.text('Отвечено 0 из ${answers.length}'));
       for (final option in answers.values) {
@@ -186,7 +192,10 @@ void main() {
       await tapVisible(find.byKey(const Key('submit-quiz')));
       await waitFor(find.byKey(const Key('quiz-verdict')));
       expect(find.text('Тест пройден'), findsOneWidget, reason: 'модуль $n');
-      expect(find.text('Верных ответов: 3 из 3'), findsOneWidget);
+      expect(
+        find.text('Верных ответов: ${answers.length} из ${answers.length}'),
+        findsOneWidget,
+      );
       if (n == 1) {
         expect(
           find.byKey(const Key('new-achievement-FIRST_LESSON_PASSED')),
@@ -203,10 +212,10 @@ void main() {
     }
 
     debugPrint('[flow] 8 achievements');
-    // 8. Достижения: оба получены.
+    // 8. Достижения: получены 2 из 9 (4 общих + 5 за разделы).
     await go('/achievements');
     await waitFor(find.byKey(const Key('achievements-count')));
-    expect(find.text('Получено 2 из 2'), findsOneWidget);
+    expect(find.text('Получено 2 из 9'), findsOneWidget);
     await shot('12_achievements');
 
     debugPrint('[flow] 9 dashboard');
