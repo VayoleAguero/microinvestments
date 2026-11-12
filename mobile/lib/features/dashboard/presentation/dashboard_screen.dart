@@ -8,6 +8,8 @@ import '../../../core/widgets/disclaimer_banner.dart';
 import '../../goals/data/goals_repository.dart';
 import '../../learning/data/learning_repository.dart';
 import '../../portfolio/data/portfolio_repository.dart';
+import '../../streak/data/streak_repository.dart';
+import '../../streak/presentation/streak_card.dart';
 
 /// Главный экран: сумма виртуальных взносов и расчётный сценарий показываются раздельно.
 class DashboardScreen extends ConsumerWidget {
@@ -24,7 +26,8 @@ class DashboardScreen extends ConsumerWidget {
       ref
         ..invalidate(portfolioProvider)
         ..invalidate(goalsProvider)
-        ..invalidate(progressProvider);
+        ..invalidate(progressProvider)
+        ..invalidate(streakProvider);
       try {
         await ref.read(portfolioProvider.future);
       } on Object {
@@ -108,6 +111,7 @@ class DashboardScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            const StreakCard(),
             _Card(
               title: 'Обучение',
               icon: Icons.school_outlined,

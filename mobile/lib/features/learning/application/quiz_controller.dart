@@ -4,6 +4,7 @@ import '../../../core/network/api_error.dart';
 import '../../../core/network/idempotency.dart';
 import '../../achievements/data/achievements_repository.dart';
 import '../../auth/application/session.dart';
+import '../../streak/data/streak_repository.dart';
 import '../data/learning_repository.dart';
 
 /// Состояние прохождения теста модуля. Оценку выполняет сервер; клиент знает только
@@ -86,7 +87,8 @@ class QuizController extends Notifier<QuizState> {
         ..invalidate(courseProvider)
         ..invalidate(moduleProvider(moduleId))
         ..invalidate(progressProvider)
-        ..invalidate(achievementsProvider);
+        ..invalidate(achievementsProvider)
+        ..invalidate(streakProvider);
     } on ApiError catch (e) {
       if (!ref.mounted) return;
       // Ключ сохраняется только если исход неизвестен или ошибка сервера —

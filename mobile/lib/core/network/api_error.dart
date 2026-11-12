@@ -12,6 +12,7 @@ enum ApiErrorCode {
   conflict,
   idempotencyConflict,
   moduleLocked,
+  timeZoneChangeLimit,
   rateLimited,
   calculationUnavailable,
   outOfRange,
@@ -38,6 +39,7 @@ const _codes = {
   'CONFLICT': ApiErrorCode.conflict,
   'IDEMPOTENCY_CONFLICT': ApiErrorCode.idempotencyConflict,
   'MODULE_LOCKED': ApiErrorCode.moduleLocked,
+  'TIME_ZONE_CHANGE_LIMIT': ApiErrorCode.timeZoneChangeLimit,
   'RATE_LIMITED': ApiErrorCode.rateLimited,
   'CALCULATION_UNAVAILABLE': ApiErrorCode.calculationUnavailable,
   'OUT_OF_RANGE': ApiErrorCode.outOfRange,
@@ -152,6 +154,8 @@ class ApiError implements Exception {
     ApiErrorCode.calculationUnavailable => 'Расчёт временно недоступен',
     ApiErrorCode.idempotencyConflict =>
       'Операция с этим ключом уже была с другими данными',
+    ApiErrorCode.timeZoneChangeLimit =>
+      serverMessage ?? 'Часовой пояс можно менять не чаще раза в сутки',
     ApiErrorCode.moduleLocked =>
       serverMessage ?? 'Сначала пройдите предыдущий урок',
     ApiErrorCode.network || ApiErrorCode.timeout => 'Нет связи с сервером',

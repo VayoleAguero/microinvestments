@@ -18,6 +18,7 @@ class MockAuthRepository extends Mock implements AuthRepository {}
 const testUser = User(
   id: '5b8f0c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e',
   email: 'student@example.org',
+  timeZone: 'Europe/Moscow',
 );
 
 ApiError apiError(

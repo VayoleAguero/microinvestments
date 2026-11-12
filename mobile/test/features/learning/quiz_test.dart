@@ -36,8 +36,10 @@ AttemptResult attempt({
   bool passed = true,
   List<EarnedAchievement> earned = const [],
   int selected = 1,
+  AttemptStreak? streak,
 }) => AttemptResult(
   attemptId: 'a1',
+  streak: streak,
   score: score,
   total: 3,
   passed: passed,
@@ -136,6 +138,7 @@ void main() {
           .thenAnswer((inv) async {
             keys.add(inv.positionalArguments[2] as String);
             return attempt(
+              streak: const AttemptStreak(1, true),
               earned: const [
                 EarnedAchievement(
                   'FIRST_LESSON_PASSED',
@@ -155,6 +158,7 @@ void main() {
 
       expect(find.text('Тест пройден'), findsOneWidget);
       expect(find.text('Верных ответов: 3 из 3'), findsOneWidget);
+      expect(find.text('Серия: 1 день подряд'), findsOneWidget);
       expect(
         find.byKey(const Key('new-achievement-FIRST_LESSON_PASSED')),
         findsOneWidget,
@@ -179,6 +183,7 @@ void main() {
     expect(find.text('Тест пока не пройден'), findsOneWidget);
     expect(find.text('Верных ответов: 0 из 3'), findsOneWidget);
     expect(find.textContaining('Новые достижения'), findsNothing);
+    expect(find.byKey(const Key('quiz-streak')), findsNothing);
     // Разбор: правильный ответ раскрывается только после отправки, из ответа сервера.
     final review = find.byKey(const Key('review-q1'));
     await tester.scrollUntilVisible(

@@ -10,6 +10,7 @@ import 'package:microinvest_edu/features/goals/data/goals_repository.dart';
 import 'package:microinvest_edu/features/learning/data/learning_repository.dart';
 import 'package:microinvest_edu/features/portfolio/data/portfolio_repository.dart';
 import 'package:microinvest_edu/features/projection/data/projection_repository.dart';
+import 'package:microinvest_edu/features/streak/data/streak_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'harness.dart';
@@ -24,6 +25,22 @@ class MockProjectionRepository extends Mock implements ProjectionRepository {}
 
 class MockAchievementsRepository extends Mock
     implements AchievementsRepository {}
+
+class MockStreakRepository extends Mock implements StreakRepository {}
+
+Streak streakOf(int current, {bool today = false, int? longest}) => Streak(
+  current: current,
+  longest: longest ?? current,
+  todayCompleted: today,
+  timeZone: 'Europe/Moscow',
+  week: [
+    for (var i = 6; i >= 0; i--)
+      StreakDay(
+        DateTime.utc(2026, 11, 12).subtract(Duration(days: i)),
+        i == 0 ? today : (i <= current - (today ? 1 : 0)),
+      ),
+  ],
+);
 
 const portfolioId = '9f1c2d3e-4b5a-4c6d-8e7f-a0b1c2d3e4f5';
 
@@ -68,6 +85,7 @@ class SignedIn {
     when(() => learning.progress())
         .thenAnswer((_) async => const LearningProgress(3, 0, 0));
     when(() => learning.course()).thenAnswer((_) async => const Course([]));
+    when(() => streaks.streak()).thenAnswer((_) async => streakOf(0));
   }
 
   final auth = MockAuthRepository();
@@ -76,6 +94,10 @@ class SignedIn {
   final learning = MockLearningRepository();
   final projections = MockProjectionRepository();
   final achievements = MockAchievementsRepository();
+  final streaks = MockStreakRepository();
+
+  /// Пояс «устройства» в тестах; совпадает с серверным — PATCH /me не вызывается.
+  String deviceTimeZone = 'Europe/Moscow';
   final tokens = MemoryTokenStorage('valid-token');
 
   /// Подмены репозиториев данных (без auth).
@@ -85,6 +107,8 @@ class SignedIn {
     learningRepositoryProvider.overrideWithValue(learning),
     projectionRepositoryProvider.overrideWithValue(projections),
     achievementsRepositoryProvider.overrideWithValue(achievements),
+    streakRepositoryProvider.overrideWithValue(streaks),
+    deviceTimeZoneProvider.overrideWithValue(() async => deviceTimeZone),
   ];
 
   List<Override> get overrides => [

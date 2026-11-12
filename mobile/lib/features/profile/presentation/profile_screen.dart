@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/disclaimer_banner.dart';
 import '../../auth/application/session.dart';
+import '../../streak/data/streak_repository.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -38,6 +39,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider).value;
+    final streak = ref.watch(streakProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Профиль')),
       body: ListView(
@@ -48,6 +50,31 @@ class ProfileScreen extends ConsumerWidget {
             leading: const Icon(Icons.account_circle_outlined),
             title: const Text('Электронная почта'),
             subtitle: Text(user?.email ?? '—', key: const Key('profile-email')),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.local_fire_department_outlined),
+            title: const Text('Лучшая серия занятий'),
+            subtitle: Text(switch (streak) {
+              AsyncData(:final value) =>
+                '${daysLabel(value.longest)} · сейчас ${daysLabel(value.current)}',
+              AsyncError() => 'Недоступно',
+              _ => '…',
+            }, key: const Key('profile-streak')),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('Часовой пояс'),
+            subtitle: Text(
+              streak.value?.timeZone ?? user?.timeZone ?? '—',
+              key: const Key('profile-time-zone'),
+            ),
+          ),
+          Text(
+            'День серии засчитывается по этому поясу. Он берётся с устройства '
+            'и меняется не чаще раза в сутки.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
