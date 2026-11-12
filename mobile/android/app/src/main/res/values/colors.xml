@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Токены E3: primary и surface (docs/DESIGN.md). -->
+    <color name="ic_launcher_background">#047857</color>
+    <color name="splash_surface">#F7FAF8</color>
+    <color name="splash_surface_dark">#0E1512</color>
+</resources>
