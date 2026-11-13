@@ -46,7 +46,7 @@
 | `make up` | 0 | 36 s | healthy |
 | `make ps` | 0 | <1 s | 3 сервиса healthy |
 | `make smoke-up` | 0 | 5 s | `SMOKE OK`: регистрация → цель → взнос → прогноз → урок → достижение |
-| `make test` | 0 | 384 s | Go: 12 пакетов `ok` (`-race`); Rust: 35 тестов (11 golden, 3 property, 21 HTTP); Flutter: 188 passed |
+| `make test` | 0 | 384 s | Go: 12 пакетов `ok` (`-race`); Rust: 35 тестов (17 unit, 4 golden на 11 эталонных кейсов, 11 HTTP, 3 property); Flutter: 188 passed |
 | `make test-integration` | 0 | 47 s | 16 пакетов `ok` (Go integration, `-race`, БД на tmpfs, живой Rust) |
 | `make test-e2e-docker` | 0 | 43 s | 19 `--- PASS` |
 | `make lint-contracts` | 0 | 190 s | redocly: OpenAPI валиден |
