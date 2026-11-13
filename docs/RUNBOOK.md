@@ -113,3 +113,42 @@ make ci-local          # все job'ы .github/workflows/ci.yml локально
 ```
 
 Тестовый стенд никогда не трогает основной (`microinvest`): скрипты проверяют имя проекта и БД.
+
+## 8. Шпаргалка для демонстрации (§15)
+
+Ориентир — 15–20 минут. Чистая БД для показа нужна только на демо-стенде; удаление тома необратимо и требует явного подтверждения: `make destroy-volumes CONFIRM=yes && make up`.
+
+```bash
+# шаг 1
+make up && make ps
+
+# подготовка для шагов 7, 12–14 (Git Bash; после регистрации в приложении — вход тем же e-mail)
+API=http://localhost:8080
+TOKEN=$(curl -s -H 'Content-Type: application/json' -d '{"email":"<e-mail>","password":"<пароль>"}' \
+  $API/api/v1/auth/login | jq -r .access_token)
+PID=$(curl -s -H "Authorization: Bearer $TOKEN" $API/api/v1/portfolios | jq -r '.items[0].id')
+
+# шаг 7 — один и тот же Idempotency-Key дважды: 201, затем 200 с тем же id; в истории +1 операция, не +2
+KEY=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || powershell -NoProfile -c "[guid]::NewGuid().ToString()" | tr -d '\r')
+for i in 1 2; do curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"amount":"1500.00","operation_type":"CONTRIBUTION"}' $API/api/v1/portfolios/$PID/transactions; done
+
+# шаг 12 — Rust остановлен: прогноз в приложении → «Расчёт временно недоступен», портфель и уроки работают
+docker compose stop calculation-rust
+curl -s $API/readyz          # calculation: down, status ready
+
+# шаг 13 — Rust запущен, Go перезапущен, данные на месте
+docker compose start calculation-rust && docker compose restart api-go
+curl -s -H "Authorization: Bearer $TOKEN" $API/api/v1/portfolios/$PID | jq .total_contributed
+
+# шаг 14 — второй пользователь не видит портфель первого: 404
+T2=$(curl -s -H 'Content-Type: application/json' -d "{\"email\":\"demo2+$RANDOM@example.org\",\"password\":\"Second_User_2026\"}" \
+  $API/api/v1/auth/register | jq -r .access_token)
+curl -s -w '\n%{http_code}\n' -H "Authorization: Bearer $T2" $API/api/v1/portfolios/$PID
+
+# шаг 15
+make test-integration && make test-e2e-docker && make acceptance
+```
+
+Тот же сценарий без UI целиком — `make test-stand && make acceptance` (шаги 3–14, ~16 s).
