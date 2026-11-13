@@ -1,17 +1,14 @@
-# microinvest_edu
+# MicroInvest Edu — мобильный клиент (Flutter)
 
-A new Flutter project.
+Учебный симулятор: все суммы виртуальные. Клиент работает только с Go API (`/api/v1`).
 
-## Getting Started
+```bash
+flutter pub get
+flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080   # стенд: make up в корне
+flutter test                                                                   # unit и widget
+flutter test integration_test/app_flow_test.dart -d emulator-5554 \
+  --dart-define=API_BASE_URL=http://10.0.2.2:8080                              # полный сценарий против стенда
+```
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- Структура: `lib/core` (конфигурация, API-клиент, тема, общие виджеты), `lib/features/<раздел>/{data,presentation}`.
+- Дизайн-система — [`../docs/DESIGN.md`](../docs/DESIGN.md); запуск, APK и проблемы — [`../docs/RUNBOOK.md`](../docs/RUNBOOK.md) §4–5.

@@ -8,9 +8,19 @@ GO_RUN       := MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_de
 	-e CGO_ENABLED=1 \
 	-e TEST_DATABASE_URL=postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable \
 	-e TEST_CALCULATION_URL=http://calculation-rust:8081
+# Unit-тесты и линтеры Go — без сети тестового стенда (стенд для них не нужен).
+GO_RUN_UNIT  := MSYS_NO_PATHCONV=1 docker run --rm \
+	-v "$(CURDIR):/repo" -v microinvest-gomod:/go/pkg/mod -v microinvest-gocache:/root/.cache/go-build \
+	-e CGO_ENABLED=1
+# Rust — тоже в контейнере: одинаково на любой ОС, и на Windows не мешает Smart App Control (R-02).
+RUST_IMAGE   := rust:1.99.1-slim-bookworm
+RUST_RUN     := MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" \
+	-v microinvest-cargo:/usr/local/cargo/registry -v microinvest-rust-target:/repo/services/calculation-rust/target \
+	-w /repo/services/calculation-rust $(RUST_IMAGE)
+NODE_IMAGE   := node:22.12.0-alpine
 
 .PHONY: up up-dev down ps logs destroy-volumes \
-	lint lint-contracts test-contract ci-local load-test test test-go test-rust test-flutter test-integration test-e2e test-e2e-docker smoke acceptance \
+	lint lint-contracts test-contract ci-local load-test test test-go test-rust test-flutter test-integration test-e2e test-e2e-docker smoke smoke-up acceptance \
 	verify-no-secrets reset-test-db test-stand
 
 # Production-like стенд: наружу опубликован только api-go:8080 (compose.yaml).
@@ -37,13 +47,13 @@ destroy-volumes:
 	docker compose down -v
 
 lint:
-	cd services/api-go && test -z "$$(gofmt -l .)" && go vet ./...
-	cd services/calculation-rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+	$(GO_RUN_UNIT) -w /repo/services/api-go $(GO_IMAGE) sh -c 'test -z "$$(gofmt -l .)" && go vet ./... && go vet -tags=integration ./...'
+	$(RUST_RUN) sh -c 'rustup component add rustfmt clippy >/dev/null 2>&1; cargo fmt --check && cargo clippy --all-targets -- -D warnings'
 	cd mobile && dart format --output=none --set-exit-if-changed lib test integration_test test_driver && flutter analyze
 
 # Контракты: линтер OpenAPI и проверка contracts/examples по JSON-схемам (без стенда).
 lint-contracts:
-	npx --yes @redocly/cli@2.71.2 lint
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" -w /repo $(NODE_IMAGE) npx --yes @redocly/cli@2.71.2 lint
 
 test-contract:
 	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" -v microinvest-gomod:/go/pkg/mod \
@@ -57,10 +67,10 @@ ci-local:
 test: test-go test-rust test-flutter
 
 test-go:
-	$(GO_RUN) -w /repo/services/api-go $(GO_IMAGE) go test -race -count=1 ./...
+	$(GO_RUN_UNIT) -w /repo/services/api-go $(GO_IMAGE) go test -race -count=1 ./...
 
 test-rust:
-	cd services/calculation-rust && cargo test
+	$(RUST_RUN) cargo test --locked
 
 test-flutter:
 	cd mobile && flutter test
@@ -88,8 +98,12 @@ test-e2e-docker: test-stand
 		-e E2E_BASE_URL=http://api-go:8080 -e COMPOSE_PROJECT=microinvest-test \
 		-w /repo/tests/e2e microinvest-e2e-runner go test -tags=e2e -count=1 -v ./...
 
+# smoke: по умолчанию тестовый стенд (make test-stand); основной стенд после make up — make smoke-up.
 smoke:
 	bash scripts/smoke.sh
+
+smoke-up:
+	API_BASE_URL=http://localhost:8080 bash scripts/smoke.sh
 
 # Нагрузочный тест §16 (≈ 14 мин) на тестовом стенде: результаты в docs/performance/raw.
 load-test: test-stand

@@ -8,11 +8,11 @@
 |---|---|---|
 | Docker Desktop (WSL2) / Docker Engine + Compose v2 | 29.9.3 / 5.7.0 | PostgreSQL, Go API, Rust |
 | Git, bash (на Windows — Git Bash), GNU Make, jq, curl | Git 2.56 | клонирование, `make`, скрипты |
-| Go | 1.27.4 (`go.mod`) | e2e-тесты на хосте; остальные Go-тесты идут в контейнере `golang:1.27.4` |
-| Rust | 1.99.1 (`rust-toolchain.toml`) | `cargo test` |
+| Go | 1.27.4 (`go.mod`), необязательно | только `make test-e2e` на хосте; остальные Go-проверки — в контейнере `golang:1.27.4` |
+| Rust | 1.99.1 (`rust-toolchain.toml`), необязательно | для разработки; `make test`/`make lint` запускают cargo в контейнере `rust:1.99.1-slim-bookworm` |
 | Flutter / Dart | 3.47.9 / 3.13.7 (`pubspec.yaml`) | мобильный клиент |
 | Android SDK + эмулятор, JDK 17 | API 35 (x86_64) | сборка и запуск APK |
-| Node.js (npx) | 22 | `make lint-contracts` (redocly) |
+| Node.js | не нужен | `make lint-contracts` запускает redocly в контейнере `node:22.12.0-alpine` |
 
 Ресурсы: стенд (PostgreSQL + Go + Rust) занимает ~120 МБ RAM; эмулятор — 1,5–2 ГБ; сборка APK — до 2 ГБ (Gradle `-Xmx2g`). На машине с 8 ГБ RAM не запускайте сборку APK и нагрузочный тест одновременно с эмулятором.
 
@@ -33,7 +33,7 @@ make up                                                    # сборка, ми�
 ```bash
 make ps                                            # postgres, calculation-rust, api-go — healthy; db-migrate — exited (0)
 curl -s http://localhost:8080/readyz               # {"components":{"calculation":"up","postgres":"up"},"status":"ready"}
-API_BASE_URL=http://localhost:8080 bash scripts/smoke.sh   # регистрация → цель → взнос → прогноз → урок
+make smoke-up                                     # регистрация → цель → взнос → прогноз → урок (localhost:8080)
 ```
 
 `make smoke` без переменной проверяет тестовый стенд (`127.0.0.1:18080`, см. §7).
@@ -105,7 +105,7 @@ make destroy-volumes CONFIRM=yes   # удалить том со всеми да�
 make test-stand        # отдельный проект microinvest-test: БД на tmpfs, API 127.0.0.1:18080
 make smoke             # ≤ 30 с
 make acceptance        # сценарий приёмки §15 (останавливает Rust тестового стенда и перезапускает Go)
-make test-e2e          # 18 сценариев безопасности и отказов
+make test-e2e-docker   # 19 сценариев безопасности, идемпотентности и отказов (в контейнере; make test-e2e — на хосте, нужен Go)
 make test-integration  # Go integration + -race в контейнере
 make load-test         # нагрузочный тест ≈ 14 мин → docs/performance/
 make reset-test-db     # удалить тестовый стенд (только проект microinvest-test, БД *_test)

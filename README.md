@@ -52,16 +52,41 @@
 
 ## Быстрый старт
 
-> Будет доступен после этапа P5 (Compose с PostgreSQL, Go и Rust). Целевая последовательность:
+Нужны только Git, Git Bash (Windows), GNU Make, jq, curl и Docker с Compose v2. Go, Rust и Node на хосте не требуются: тесты и линтеры идут в контейнерах. Flutter нужен для мобильного клиента.
 
 ```bash
-cp .env.example .env        # заменить JWT_SECRET и пароль БД
-make up                     # сборка, миграции, seed, запуск
-make ps                     # все сервисы healthy
-make smoke                  # проверка ключевого сценария
+git clone <url> microinvestments && cd microinvestments   # Windows: ASCII-путь вне OneDrive
+cp .env.example .env
+# в .env: JWT_SECRET ← openssl rand -base64 48; POSTGRES_PASSWORD и тот же пароль в DATABASE_URL
+make up                     # сборка, миграции, seed курса, запуск (docker compose up --build -d --wait)
+make ps                     # postgres, calculation-rust, api-go — healthy
+make smoke-up               # ключевой сценарий против основного стенда (localhost:8080), ≤ 30 с
 ```
 
-### Что уже работает (после P6)
+Мобильный клиент (эмулятор Android, стенд запущен):
+
+```bash
+cd mobile
+flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080
+```
+
+Подробности — [`docs/RUNBOOK.md`](docs/RUNBOOK.md): реальный телефон, APK, типичные проблемы, бэкап.
+
+### Проверки
+
+| Команда | Что делает | Стенд |
+|---|---|---|
+| `make lint` | gofmt/vet, cargo fmt/clippy (в контейнерах), dart format/analyze | — |
+| `make lint-contracts`, `make test-contract` | OpenAPI (redocly) и примеры по схемам | — |
+| `make test` | unit Go (`-race`) и Rust в контейнерах, `flutter test` | — |
+| `make test-integration` | Go integration с одноразовой БД | поднимает тестовый |
+| `make test-e2e-docker` | 19 HTTP-сценариев безопасности, идемпотентности и отказа Rust (`make test-e2e` — то же на хосте, нужен Go; на Windows со Smart App Control используйте `-docker`) | поднимает тестовый |
+| `make smoke`, `make acceptance` | smoke и сценарий приёмки §15 | тестовый (`make test-stand`, 127.0.0.1:18080) |
+| `make verify-no-secrets` | секреты в Git, логах и APK | — |
+
+Тестовый стенд (`microinvest-test`, БД на tmpfs) никогда не трогает основной; удалить — `make reset-test-db`.
+
+### Пример API
 
 ```bash
 cp .env.example .env                     # заменить JWT_SECRET (openssl rand -base64 48) и пароль БД
@@ -104,7 +129,8 @@ curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/progre
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/achievements
 # серия дней (E2): день засчитывается за успешный тест по поясу пользователя (по умолчанию Europe/Moscow)
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/streak   # {current_streak,longest_streak,today_completed,week[7],…}
-curl -s -X PATCH -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \n  -d '{"time_zone":"Asia/Vladivostok"}' localhost:8080/api/v1/me   # не чаще раза в 24 ч, иначе 429 TIME_ZONE_CHANGE_LIMIT
+curl -s -X PATCH -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"time_zone":"Asia/Vladivostok"}' localhost:8080/api/v1/me   # не чаще раза в 24 ч, иначе 429 TIME_ZONE_CHANGE_LIMIT
 ```
 
 Выход из аккаунта выполняется на клиенте (удаление токена); выданный токен действует до `exp` (15 минут) — см. [`docs/SECURITY.md`](docs/SECURITY.md).
