@@ -296,3 +296,21 @@
 |---|---|---|
 | Легенда графика прогноза переполнялась при 320 px и 200 % | `layout_test` | текст легенды `Flexible` |
 | Дисклеймер прогноза под графиком не виден без прокрутки | integration test на эмуляторе | закреплён в `bottomNavigationBar` экрана результата |
+
+## P10 — итоговая приёмка (2026-11-13)
+
+Подробный протокол — `docs/MVP_ACCEPTANCE.md` §1.
+
+| Команда | Код | Время | Результат |
+|---|---|---|---|
+| Чистый клон 1 (`1bb4e7d`): `make up` / `ps` / `smoke` / `test` / `test-integration` / `test-e2e` | 0 / 0 / **2** / **2** / 0 / **2** | — | 3 сбоя по README/Makefile: smoke смотрит на тестовый стенд; test-go требовал сеть тестового стенда, cargo и e2e на хосте блокирует R-02 → исправлено P10.1 (`8e5f603`) |
+| Чистый клон 2 (`8e5f603`, новый `.env`): `make up`, `ps`, `smoke-up`, `test`, `test-integration`, `test-e2e-docker`, `lint-contracts`, `test-contract`, `smoke`, `acceptance`, `verify-no-secrets` | все 0 | 36 s … 384 s | Go 12 ok, Rust 35, Flutter 188, integration 16 ok, e2e 19 PASS, `ACCEPTANCE OK` за 16 s |
+| `make lint` (контейнерный, клон 1 после правки Makefile) | 0 | 200 s | gofmt/vet (+ `-tags=integration`), cargo fmt/clippy `-D warnings`, dart format, flutter analyze |
+| `go test -run 'OpenAPI\|Routes' ./internal/server/` | 0 | <1 s | `TestRoutesMatchOpenAPI`, `TestOpenAPIOperationsAreServed` — 22 операции совпадают; негатив: путь `/learning/streak` переименован в контракте → оба теста FAIL (контракт восстановлен) |
+| `make down` → `make up` на основном стенде | 0 / 0 | — | users / virtual_transactions / quiz_attempts: 19 / 12 / 19 до и после; том `microinvest_pgdata` сохранён |
+| Шпаргалка демонстрации (RUNBOOK §8) на основном стенде | — | — | тот же ключ: 201 → 200, `transaction_count` 1; Rust остановлен — `readyz` `calculation: down`, `status: ready`; второй пользователь → 404 |
+| `bash scripts/collect-evidence.sh` | 0 | — | `evidence/20261113-0842.tar.gz`, 56 МБ; проверка каталога на секреты — OK |
+| `bash scripts/verify-no-secrets.sh evidence/neg` (JWT, Authorization, значение `JWT_SECRET` из `.env`) | 1 | — | все три найдены — негативная проверка режима каталога |
+| `make test-go` и gofmt/vet на HEAD P10 | 0 | 21 s | 12 ok |
+
+Не выполнялось: репетиция демонстрации **человеком** по таймеру на чистой БД. Удалить том демо-стенда можно только с явного подтверждения владельца (`make destroy-volumes CONFIRM=yes`). Автоматизированные части прошли: шаги 3–14 (`make acceptance`, 16 s) и UI-сценарий на эмуляторе (01:21, E3).
