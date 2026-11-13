@@ -108,7 +108,7 @@
 
 - [x] Android APK собирается. Доказательство: debug и release, TEST_REPORT → E3.
 - [x] Нет fake backend, статического тестового токена и захардкоженного пароля. Доказательства:
-  - клиент ходит только в Go API (`lib/core/api`);
+  - клиент ходит только в Go API (`lib/core/network/api_client.dart`);
   - моки есть только в `test/`;
   - `make verify-no-secrets` проверяет оба APK.
 - [x] Dev-URL API задаётся параметром, release — только HTTPS. Доказательства:
