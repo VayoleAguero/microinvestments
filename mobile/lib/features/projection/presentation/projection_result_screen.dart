@@ -42,6 +42,18 @@ class ProjectionResultScreen extends ConsumerWidget {
     ];
     return Scaffold(
       appBar: AppBar(title: const Text('Результат расчёта')),
+      // Дисклеймер закреплён под содержимым и виден всегда, при любой прокрутке.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.screen,
+            Space.s,
+            Space.screen,
+            Space.m,
+          ),
+          child: DisclaimerBanner('${Disclaimers.projection} ${p.disclaimer}.'),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(Space.screen),
         children: [
@@ -87,8 +99,6 @@ class ProjectionResultScreen extends ConsumerWidget {
               ],
             ),
           ),
-          // Дисклеймер — сразу под графиком, всегда виден вместе с ним.
-          DisclaimerBanner('${Disclaimers.projection} ${p.disclaimer}.'),
           const SizedBox(height: 16),
           Table(
             columnWidths: const {0: IntrinsicColumnWidth()},

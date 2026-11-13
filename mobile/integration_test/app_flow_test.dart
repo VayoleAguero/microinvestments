@@ -238,5 +238,36 @@ void main() {
     expect(find.text('1 день'), findsOneWidget);
     expect(find.text('Сегодня занятие выполнено'), findsOneWidget);
     await shot('13_dashboard_final');
+
+    debugPrint('[flow] 10 learning path');
+    // 10. Путь курса: 3 урока пройдены, следующий доступен.
+    await go('/learning');
+    await waitFor(find.byKey(const Key('learning-progress-header')));
+    await shot('14_learning_path');
+
+    debugPrint('[flow] 11 dark theme');
+    // 11. Тёмная тема через профиль (выбор хранится на устройстве) и ключевые экраны.
+    await go('/profile');
+    await tapVisible(find.text('Тёмная'));
+    expect(
+      Theme.of(tester.element(find.text('Тёмная'))).brightness,
+      Brightness.dark,
+    );
+    await shot('15_dark_profile');
+    for (final (route, wait, name) in [
+      ('/home', const Key('total-contributed'), '16_dark_dashboard'),
+      ('/learning', const Key('learning-progress-header'), '17_dark_learning'),
+      (
+        '/achievements',
+        const Key('achievements-count'),
+        '18_dark_achievements',
+      ),
+    ]) {
+      await go(route);
+      await waitFor(find.byKey(wait));
+      await shot(name);
+    }
+    await go('/profile');
+    await tapVisible(find.text('Системная'));
   });
 }

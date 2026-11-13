@@ -274,3 +274,25 @@
 | Дефект | Как найден | Исправление |
 |---|---|---|
 | Подсказка «серию из 3 дня» — неверный падеж | widget-тест | текст «Серия: N дней подряд. Пройдите урок сегодня, чтобы её сохранить» |
+
+## E3 — зелёный современный дизайн (2026-11-13)
+
+| Команда | Код | Время | Результат |
+|---|---|---|---|
+| `grep -rn "Color(0x" mobile/lib --include=*.dart \| grep -v lib/core/theme/` | 1 (нет совпадений) | <1 s | литералы цветов только в `core/theme/` |
+| `dart format --set-exit-if-changed lib test integration_test` | 0 | — | OK |
+| `flutter analyze` | 0 | 8 s | No issues |
+| `flutter test` | 0 | 26 s | 188 passed: `contrast_test` (WCAG, текст ≥ 4,5:1, крупное ≥ 3:1, обе темы), `design_widgets_test` (компоненты, семантика, зона ≥ 48, disableAnimations, 200 %), `accessibility_test` (главная, цели, путь курса, профиль, достижения × светлая/тёмная — tap target, labels, text contrast; онбординг), `layout_test` (320×568 и 200 % — все экраны), `navigation_test`, `path_test`, `theme_mode_test` |
+| `flutter test integration_test/app_flow_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080` против `docker compose up --build -d --wait` | 1 → 0 | 01:21 | 1-й прогон: на результате прогноза не найден дисклеймер — он уходил под график за экран; исправлено (закреплён внизу экрана), повтор → All tests passed: регистрация → цель → взнос → прогноз → 3 урока → «Получено 2 из 12» → главная → путь курса → тёмная тема через профиль |
+| `bash scripts/extract-screenshots.sh itest.log docs/screenshots` | 0 | — | 18 PNG (01–14 светлая, 15–18 тёмная) |
+| `flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8080` | 0 | ~100 s | 189,9 МБ (в P9 размер debug не записывался) |
+| `flutter build apk --release --dart-define=API_BASE_URL=https://api.example.invalid` | 0 | — | 54,1 МБ (P9: 53,2 МБ; +0,9 МБ — Manrope 4 начертания и `flutter_timezone`) |
+| `make verify-no-secrets` | 0 | — | Git, логи, debug- и release-APK — OK |
+| Генерация PNG-иконок (`mobile/tool/generate_launcher_icons.py`, Pillow 11.0.0 в `python:3.12.8-slim`) | 0 | — | mdpi…xxxhdpi; визуально проверено |
+
+Найдено и исправлено:
+
+| Дефект | Как найден | Исправление |
+|---|---|---|
+| Легенда графика прогноза переполнялась при 320 px и 200 % | `layout_test` | текст легенды `Flexible` |
+| Дисклеймер прогноза под графиком не виден без прокрутки | integration test на эмуляторе | закреплён в `bottomNavigationBar` экрана результата |
