@@ -76,6 +76,7 @@ func NewHandler(d Deps) http.Handler {
 		private("GET /api/v1/learning/modules/{id}", d.Learning.GetModule)
 		private("POST /api/v1/learning/modules/{id}/attempts", d.Learning.CreateAttempt)
 		private("GET /api/v1/learning/course", d.Learning.Course)
+		private("GET /api/v1/learning/courses", d.Learning.Courses)
 		private("GET /api/v1/learning/progress", d.Learning.Progress)
 	}
 	if d.Achievements != nil && private != nil {

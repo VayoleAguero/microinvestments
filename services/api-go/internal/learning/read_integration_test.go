@@ -20,7 +20,7 @@ const (
 func TestListModulesSequentialLock(t *testing.T) {
 	s := testutil.NewTestServer(t)
 	_, token := testutil.MustRegister(t, s)
-	ids := moduleIDs(t, s)
+	all := allCourseModules(t, s)
 	resp := s.Do(t, http.MethodGet, modulesPath+"?limit=100", token, nil)
 	if resp.Status != http.StatusOK {
 		t.Fatalf("%d %s", resp.Status, resp.Body)
@@ -28,16 +28,16 @@ func TestListModulesSequentialLock(t *testing.T) {
 	testutil.AssertNoForbiddenKeys(t, resp.Body)
 	page := resp.JSON(t)
 	items := page["items"].([]any)
-	if len(items) != courseModules || page["has_more"] != false {
+	if len(items) != allModules || page["has_more"] != false {
 		t.Fatalf("modules: %s", resp.Body)
 	}
 	for i, it := range items {
 		m := it.(map[string]any)
-		want := "locked"
-		if i == 0 {
+		want := "locked" // первый модуль каждого курса открыт (E5)
+		if all[i].firstInCourse {
 			want = "not_started"
 		}
-		if len(m) != 8 || m["id"] != ids[i] || m["display_order"] != float64(i+1) || m["status"] != want ||
+		if len(m) != 9 || m["id"] != all[i].id || m["course_id"] != all[i].courseID || m["display_order"] != float64(i+1) || m["status"] != want ||
 			m["unit_id"] == "" || m["summary"] == "" || m["estimated_minutes"].(float64) < 1 {
 			t.Fatalf("module %d: %v", i, m)
 		}
@@ -48,7 +48,7 @@ func TestListModulesSequentialLock(t *testing.T) {
 
 	// После сдачи первого урока: первый passed, второй открыт, третий заблокирован —
 	// в том числе на второй странице (статус считается до LIMIT/OFFSET).
-	passModules(t, s, token, ids[:1])
+	passModules(t, s, token, []string{all[0].id})
 	statuses := func(path string) []string {
 		var out []string
 		for _, it := range s.Do(t, http.MethodGet, path, token, nil).JSON(t)["items"].([]any) {
@@ -85,7 +85,7 @@ func TestGetModuleHasNoAnswerKeys(t *testing.T) {
 		if i == 0 {
 			wantStatus = "not_started"
 		}
-		if len(m) != 11 || m["body"] == "" || m["status"] != wantStatus {
+		if len(m) != 12 || m["course_id"] == "" || m["body"] == "" || m["status"] != wantStatus {
 			t.Fatalf("module %d: %v", i, m)
 		}
 		cards := m["cards"].([]any)
@@ -133,7 +133,7 @@ func TestCourse(t *testing.T) {
 	testutil.AssertNoForbiddenKeys(t, r.Body)
 	c := r.JSON(t)
 	units := c["units"].([]any)
-	if len(c) != 3 || len(units) != courseUnits || c["total_modules"] != float64(courseModules) || c["passed_modules"] != float64(2) {
+	if len(c) != 7 || c["slug"] != "financial-literacy" || len(units) != courseUnits || c["total_modules"] != float64(courseModules) || c["passed_modules"] != float64(2) {
 		t.Fatalf("course: %s", r.Body)
 	}
 	var flat []string
@@ -190,5 +190,65 @@ func TestUnpublishedAndUnknownModules(t *testing.T) {
 	r := s.Do(t, http.MethodGet, modulesPath+"/abc", token, nil)
 	if _, f := r.ErrorCode(t); r.Status != http.StatusUnprocessableEntity || f != "id" {
 		t.Errorf("bad uuid: %d %s", r.Status, r.Body)
+	}
+}
+
+// E5: список курсов со сводным прогрессом и выбор курса параметром course_id.
+func TestCoursesListAndSelection(t *testing.T) {
+	s := testutil.NewTestServer(t)
+	_, token := testutil.MustRegister(t, s)
+	all := allCourseModules(t, s)
+	passModules(t, s, token, moduleIDs(t, s)[:1])
+
+	r := s.Do(t, http.MethodGet, "/api/v1/learning/courses", token, nil)
+	if r.Status != http.StatusOK {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	testutil.AssertNoForbiddenKeys(t, r.Body)
+	items := r.JSON(t)["items"].([]any)
+	perCourse := map[string]int{}
+	for _, m := range all {
+		perCourse[m.courseID]++
+	}
+	if len(items) != len(perCourse) {
+		t.Fatalf("courses: %s", r.Body)
+	}
+	total := 0
+	for i, it := range items {
+		c := it.(map[string]any)
+		wantPassed := 0.0
+		if i == 0 {
+			wantPassed = 1
+		}
+		if len(c) != 9 || c["display_order"] != float64(i+1) || c["total_modules"] != float64(perCourse[c["id"].(string)]) ||
+			c["passed_modules"] != wantPassed || c["total_units"].(float64) < 1 || c["passed_units"] != float64(0) {
+			t.Fatalf("course %d: %v", i, c)
+		}
+		total += int(c["total_modules"].(float64))
+
+		// Курс по id совпадает с элементом списка.
+		cr := s.Do(t, http.MethodGet, coursePath+"?course_id="+c["id"].(string), token, nil)
+		body := cr.JSON(t)
+		if cr.Status != http.StatusOK || body["id"] != c["id"] || body["total_modules"] != c["total_modules"] {
+			t.Fatalf("course %v: %d %s", c["id"], cr.Status, cr.Body)
+		}
+	}
+	if total != allModules {
+		t.Fatalf("sum of course modules %d, want %d", total, allModules)
+	}
+	if first := s.Do(t, http.MethodGet, coursePath, token, nil).JSON(t); first["id"] != items[0].(map[string]any)["id"] {
+		t.Fatalf("default course: %v", first["id"])
+	}
+	if r := s.Do(t, http.MethodGet, coursePath+"?course_id="+uuid.NewString(), token, nil); r.Status != http.StatusNotFound {
+		t.Fatalf("unknown course: %d", r.Status)
+	}
+	for _, bad := range []string{"abc", "", "60000000-0000-4000-8000-000000000001&course_id=60000000-0000-4000-8000-000000000001"} {
+		r := s.Do(t, http.MethodGet, coursePath+"?course_id="+bad, token, nil)
+		if _, f := r.ErrorCode(t); r.Status != http.StatusUnprocessableEntity || f != "course_id" {
+			t.Errorf("course_id=%q: %d %s", bad, r.Status, r.Body)
+		}
+	}
+	if r := s.Do(t, http.MethodGet, "/api/v1/learning/courses", "", nil); r.Status != http.StatusUnauthorized {
+		t.Fatalf("no token: %d", r.Status)
 	}
 }

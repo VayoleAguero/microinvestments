@@ -190,12 +190,45 @@ func (h *Handler) Course(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	c, err := h.repo.Course(r.Context(), uid)
+	var courseID *uuid.UUID
+	if vals, ok := r.URL.Query()["course_id"]; ok {
+		id, err := uuid.Parse(vals[0])
+		if len(vals) != 1 || err != nil || len(vals[0]) != 36 {
+			httpx.WriteError(w, r, apperr.Validation("course_id"))
+			return
+		}
+		courseID = &id
+	}
+	c, err := h.repo.Course(r.Context(), uid, courseID)
+	if errors.Is(err, repository.ErrNotFound) {
+		httpx.WriteError(w, r, apperr.NotFound())
+		return
+	}
 	if err != nil {
 		httpx.WriteError(w, r, apperr.Internal(err))
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, c)
+}
+
+// Courses — GET /api/v1/learning/courses (E5).
+func (h *Handler) Courses(w http.ResponseWriter, r *http.Request) {
+	uid, err := httpx.AuthUserID(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	cs, err := h.repo.Courses(r.Context(), uid, page.Limit+1, page.Offset)
+	if err != nil {
+		httpx.WriteError(w, r, apperr.Internal(err))
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, httpx.NewPageResponse(page, cs))
 }
 
 // Progress — GET /api/v1/learning/progress.

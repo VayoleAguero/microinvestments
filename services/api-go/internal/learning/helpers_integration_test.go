@@ -13,23 +13,26 @@ import (
 
 const (
 	questionsPerModule = 5
-	courseModules      = 17
-	courseUnits        = 5
+	// courseModules, courseUnits — первый курс «Финансовая грамотность»; allModules — все курсы (E5).
+	courseModules = 17
+	courseUnits   = 5
+	allModules    = 17
 )
 
 type qa struct{ question, correct, wrong string }
 
 // courseModule — модуль курса в порядке прохождения (только для тестов, из БД).
 type courseModule struct {
-	id, unitSlug string
-	lastInUnit   bool
+	id, unitSlug, courseID    string
+	lastInUnit, firstInCourse bool
 }
 
-// course — опубликованные модули seed в порядке display_order.
-func course(t testing.TB, s *testutil.Server) []courseModule {
+// allCourseModules — опубликованные модули всех курсов в порядке display_order.
+func allCourseModules(t testing.TB, s *testutil.Server) []courseModule {
 	t.Helper()
-	rows, err := s.DB.Query(`SELECT m.id, u.slug,
-			m.display_order = max(m.display_order) OVER (PARTITION BY m.unit_id)
+	rows, err := s.DB.Query(`SELECT m.id, u.slug, u.course_id,
+			m.display_order = max(m.display_order) OVER (PARTITION BY m.unit_id),
+			m.display_order = min(m.display_order) OVER (PARTITION BY u.course_id)
 		FROM learning_modules m JOIN learning_units u ON u.id = m.unit_id
 		WHERE m.is_published ORDER BY m.display_order`)
 	if err != nil {
@@ -39,10 +42,26 @@ func course(t testing.TB, s *testutil.Server) []courseModule {
 	var out []courseModule
 	for rows.Next() {
 		var m courseModule
-		if err := rows.Scan(&m.id, &m.unitSlug, &m.lastInUnit); err != nil {
+		if err := rows.Scan(&m.id, &m.unitSlug, &m.courseID, &m.lastInUnit, &m.firstInCourse); err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, m)
+	}
+	if len(out) != allModules {
+		t.Fatalf("courses: %d modules", len(out))
+	}
+	return out
+}
+
+// course — модули первого курса (по нему идут сценарии P6/E1) в порядке прохождения.
+func course(t testing.TB, s *testutil.Server) []courseModule {
+	t.Helper()
+	all := allCourseModules(t, s)
+	var out []courseModule
+	for _, m := range all {
+		if m.courseID == all[0].courseID {
+			out = append(out, m)
+		}
 	}
 	if len(out) != courseModules {
 		t.Fatalf("course: %d modules", len(out))

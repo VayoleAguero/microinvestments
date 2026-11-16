@@ -26,6 +26,7 @@ var exampleSchema = map[string]string{
 	"attempt.request.json":                "AttemptRequest",
 	"attempt.response.201.json":           "AttemptResult",
 	"course.response.200.json":            "Course",
+	"courses.response.200.json":           "CourseList",
 	"contribution.request.json":           "ContributionRequest",
 	"contribution.response.201.json":      "ContributionResponse",
 	"error.calculation.503.json":          "Error",

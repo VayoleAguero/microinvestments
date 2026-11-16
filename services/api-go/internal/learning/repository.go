@@ -21,32 +21,35 @@ type Repository struct {
 func NewRepository(db *sql.DB) *Repository { return &Repository{db: db} }
 
 // rankedModules — опубликованные модули пользователя $1 со статусом прохождения и статусом
-// предыдущего модуля курса (по display_order). Из пары (passed, prev_passed) статус выводит
-// moduleStatus: первый модуль открыт всегда, следующий — после прохождения предыдущего.
+// предыдущего модуля того же курса (по display_order). Из пары (passed, prev_passed) статус выводит
+// moduleStatus: первый модуль каждого курса открыт всегда, следующий — после прохождения предыдущего
+// (E5: у курсов независимые цепочки открытия).
 // Окно считается до LIMIT/OFFSET, поэтому статус на любой странице корректен.
 const rankedModules = `WITH mods AS (
-	SELECT m.id, m.slug, m.title, m.body, m.display_order, m.unit_id, m.summary, m.estimated_minutes,
+	SELECT m.id, m.slug, m.title, m.body, m.display_order, m.unit_id, m.summary, m.estimated_minutes, u.course_id,
 	       EXISTS (SELECT 1 FROM quiz_attempts a
 	               WHERE a.user_id = $1 AND a.module_id = m.id AND a.passed) AS passed
 	FROM learning_modules m
+	LEFT JOIN learning_units u ON u.id = m.unit_id
 	WHERE m.is_published
 ), ranked AS (
-	SELECT mods.*, lag(passed) OVER (ORDER BY display_order) AS prev_passed FROM mods
+	SELECT mods.*, lag(passed) OVER (PARTITION BY course_id ORDER BY display_order) AS prev_passed FROM mods
 )
 `
 
-const summaryColumns = `id, slug, title, display_order, unit_id, summary, estimated_minutes, passed, prev_passed`
+const summaryColumns = `id, slug, title, display_order, unit_id, summary, estimated_minutes, course_id, passed, prev_passed`
 
 func scanSummary(sc interface{ Scan(...any) error }) (ModuleSummary, error) {
 	var m ModuleSummary
 	var id uuid.UUID
-	var unit uuid.NullUUID
+	var unit, course uuid.NullUUID
 	var passed bool
 	var prev sql.NullBool
-	if err := sc.Scan(&id, &m.Slug, &m.Title, &m.DisplayOrder, &unit, &m.Summary, &m.EstimatedMinutes, &passed, &prev); err != nil {
+	if err := sc.Scan(&id, &m.Slug, &m.Title, &m.DisplayOrder, &unit, &m.Summary, &m.EstimatedMinutes, &course, &passed, &prev); err != nil {
 		return ModuleSummary{}, err
 	}
-	m.ID, m.UnitID = id.String(), unit.UUID.String() // раздел обязателен по assert_seed; NULL → нулевой UUID
+	// раздел и курс обязательны по assert_seed; NULL → нулевой UUID
+	m.ID, m.UnitID, m.CourseID = id.String(), unit.UUID.String(), course.UUID.String()
 	var prevPassed *bool
 	if prev.Valid {
 		prevPassed = &prev.Bool
@@ -106,7 +109,7 @@ func (r *Repository) GetModule(ctx context.Context, userID, id uuid.UUID) (Modul
 	}
 	m := ModuleDetail{
 		ID: s.ID, Slug: s.Slug, Title: s.Title, Body: body, DisplayOrder: s.DisplayOrder, Status: s.Status,
-		UnitID: s.UnitID, Summary: s.Summary, EstimatedMinutes: s.EstimatedMinutes,
+		UnitID: s.UnitID, Summary: s.Summary, EstimatedMinutes: s.EstimatedMinutes, CourseID: s.CourseID,
 	}
 	if m.Cards, err = r.cards(ctx, id); err != nil {
 		return ModuleDetail{}, err
@@ -182,19 +185,72 @@ func (r *Repository) questions(ctx context.Context, moduleID uuid.UUID) ([]Publi
 	return out, nil
 }
 
-// Course — разделы по display_order с опубликованными модулями и статусами пользователя.
-// Разделы без опубликованных модулей не возвращаются.
-func (r *Repository) Course(ctx context.Context, userID uuid.UUID) (Course, error) {
+// hasPublished — курс c, у которого есть хотя бы один опубликованный модуль.
+const hasPublished = `EXISTS (SELECT 1 FROM learning_units u JOIN learning_modules m ON m.unit_id = u.id
+	                     WHERE u.course_id = c.id AND m.is_published)`
+
+// Courses — курсы по display_order со сводным прогрессом пользователя (E5). Курсы без
+// опубликованных модулей не возвращаются. Раздел пройден, если пройдены все его модули.
+func (r *Repository) Courses(ctx context.Context, userID uuid.UUID, limit, offset int) ([]CourseSummary, error) {
+	rows, err := r.db.QueryContext(ctx, rankedModules+`, units AS (
+		SELECT unit_id, course_id, bool_and(passed) AS done FROM mods GROUP BY unit_id, course_id)
+		SELECT c.id, c.slug, c.title, c.description, c.display_order,
+		       (SELECT count(*) FROM mods WHERE mods.course_id = c.id),
+		       (SELECT count(*) FROM mods WHERE mods.course_id = c.id AND mods.passed),
+		       (SELECT count(*) FROM units WHERE units.course_id = c.id),
+		       (SELECT count(*) FROM units WHERE units.course_id = c.id AND units.done)
+		FROM learning_courses c
+		WHERE `+hasPublished+`
+		ORDER BY c.display_order
+		LIMIT $2 OFFSET $3`, userID, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("select courses: %w", err)
+	}
+	defer rows.Close()
+	var out []CourseSummary
+	for rows.Next() {
+		var c CourseSummary
+		var id uuid.UUID
+		if err := rows.Scan(&id, &c.Slug, &c.Title, &c.Description, &c.DisplayOrder,
+			&c.TotalModules, &c.PassedModules, &c.TotalUnits, &c.PassedUnits); err != nil {
+			return nil, fmt.Errorf("scan course: %w", err)
+		}
+		c.ID = id.String()
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate courses: %w", err)
+	}
+	return out, nil
+}
+
+// Course — курс courseID (nil — первый по display_order): разделы по display_order с
+// опубликованными модулями и статусами пользователя. Разделы без опубликованных модулей не
+// возвращаются. Нет курса или в нём нет опубликованных модулей — repository.ErrNotFound.
+func (r *Repository) Course(ctx context.Context, userID uuid.UUID, courseID *uuid.UUID) (Course, error) {
+	var c Course
+	var cid uuid.UUID
+	err := r.db.QueryRowContext(ctx,
+		`SELECT c.id, c.slug, c.title, c.description FROM learning_courses c
+		 WHERE ($1::uuid IS NULL OR c.id = $1) AND `+hasPublished+`
+		 ORDER BY c.display_order LIMIT 1`, courseID).Scan(&cid, &c.Slug, &c.Title, &c.Description)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Course{}, repository.ErrNotFound
+	}
+	if err != nil {
+		return Course{}, fmt.Errorf("select course: %w", err)
+	}
+	c.ID, c.Units = cid.String(), []CourseUnit{}
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT u.id, u.slug, u.title, u.description, u.display_order
 		 FROM learning_units u
-		 WHERE EXISTS (SELECT 1 FROM learning_modules m WHERE m.unit_id = u.id AND m.is_published)
-		 ORDER BY u.display_order`)
+		 WHERE u.course_id = $1
+		   AND EXISTS (SELECT 1 FROM learning_modules m WHERE m.unit_id = u.id AND m.is_published)
+		 ORDER BY u.display_order`, cid)
 	if err != nil {
 		return Course{}, fmt.Errorf("select units: %w", err)
 	}
 	defer rows.Close()
-	c := Course{Units: []CourseUnit{}}
 	index := map[string]int{}
 	for rows.Next() {
 		var u CourseUnit
@@ -216,7 +272,7 @@ func (r *Repository) Course(ctx context.Context, userID uuid.UUID) (Course, erro
 	for _, m := range modules {
 		i, ok := index[m.UnitID]
 		if !ok {
-			continue // модуль без раздела не попадает в курс (assert_seed этого не допускает)
+			continue // модуль другого курса или без раздела (assert_seed последнего не допускает)
 		}
 		u := &c.Units[i]
 		u.Modules = append(u.Modules, m)

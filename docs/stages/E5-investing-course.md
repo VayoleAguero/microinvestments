@@ -86,10 +86,10 @@
 | # | Сообщение | Содержимое |
 |---|---|---|
 | 1 | `E5.1: миграция курсов и генератор с несколькими курсами` | `000005_*`, `coursegen` + тесты, `assert_seed`, `assert_constraints` |
-| 2 | `E5.2: контракт нескольких курсов` | `openapi.yaml`, examples, lint, contract-тест |
+| 2 | `E5.2: контракт и API нескольких курсов` | `openapi.yaml`, examples, contract-тест, Go `learning` (`/courses`, `course_id`, цепочка по курсу), `achievements` (за курс); integration. Одним коммитом: `TestRoutesMatchOpenAPI` требует совпадения контракта и роутера (§0.2 п.3) |
 | 3 | `E5.3: контент курса инвестирования (разделы 6–7)` | JSON, источники |
-| 4 | `E5.4: контент курса инвестирования (разделы 8–9)` | JSON, источники, seed, fixtures |
-| 5 | `E5.5: API нескольких курсов и достижения за курс` | Go `learning`, `achievements`; unit + integration |
+| 4 | `E5.4: контент курса инвестирования (разделы 8–9)` | JSON, источники, seed, fixtures, счётчики тестов 17 → 33, integration двух курсов |
+| 5 | — | (объединён с E5.2) |
 | 6 | `E5.6: Flutter — выбор курса` | `features/learning`, главная, widget-тесты |
 | 7 | `E5.7: приёмка и e2e под два курса` | `acceptance.sh`, `smoke.sh`, `tests/e2e`, integration_test |
 | 8 | `E5: отчёт этапа` + тег `e5-done` | STATUS, TEST_REPORT |

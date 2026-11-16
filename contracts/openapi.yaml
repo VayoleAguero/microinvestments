@@ -470,13 +470,42 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/v1/learning/courses:
+    get:
+      tags: [learning]
+      summary: Курсы со сводным прогрессом пользователя
+      description: |
+        Курсы — `display_order ASC`, только курсы с опубликованными модулями. У каждого курса своя
+        цепочка открытия уроков: первый модуль курса открыт всегда (E5).
+      operationId: listCourses
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Курсы
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/learning/course:
     get:
       tags: [learning]
       summary: Курс целиком — разделы с модулями и статусами пользователя
-      description: Разделы — `display_order ASC`, модули внутри — `display_order ASC`. Только опубликованные модули; без пагинации (курс небольшой).
+      description: |
+        Разделы — `display_order ASC`, модули внутри — `display_order ASC`. Только опубликованные модули; без пагинации (курс небольшой).
+        Без `course_id` — первый курс по `display_order` (совместимость с E1). Неизвестный курс или курс без опубликованных модулей → 404.
       operationId: getCourse
       parameters:
+        - name: course_id
+          in: query
+          required: false
+          description: Курс (`CourseSummary.id`); по умолчанию — первый курс.
+          schema: { $ref: '#/components/schemas/Uuid' }
         - $ref: '#/components/parameters/RequestId'
       responses:
         '200':
@@ -485,6 +514,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Course' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /api/v1/learning/progress:
@@ -501,7 +532,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Progress' }
-              example: { total_modules: 17, passed_modules: 4, progress_percent: 23, total_units: 5, passed_units: 1 }
+              example: { total_modules: 33, passed_modules: 4, progress_percent: 12, total_units: 9, passed_units: 1 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -876,11 +907,11 @@ components:
       type: string
       enum: [not_started, passed, locked]
       description: |
-        `locked` — предыдущий по `display_order` модуль ещё не пройден. Первый модуль открыт всегда;
+        `locked` — предыдущий по `display_order` модуль того же курса ещё не пройден. Первый модуль каждого курса открыт всегда;
         пройденный модуль всегда `passed`. Отправить тест заблокированного модуля нельзя (`409 MODULE_LOCKED`).
     ModuleSummary:
       type: object
-      required: [id, slug, title, display_order, status, unit_id, summary, estimated_minutes]
+      required: [id, slug, title, display_order, status, unit_id, summary, estimated_minutes, course_id]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -888,6 +919,7 @@ components:
         title: { type: string }
         display_order: { type: integer }
         status: { $ref: '#/components/schemas/ModuleStatus' }
+        course_id: { $ref: '#/components/schemas/Uuid' }
         unit_id: { $ref: '#/components/schemas/Uuid' }
         summary: { type: string }
         estimated_minutes: { type: integer, minimum: 1, maximum: 30 }
@@ -927,7 +959,7 @@ components:
         options: { type: array, items: { $ref: '#/components/schemas/QuizOption' } }
     ModuleDetail:
       type: object
-      required: [id, slug, title, body, display_order, status, questions, unit_id, summary, estimated_minutes, cards]
+      required: [id, slug, title, body, display_order, status, questions, unit_id, summary, estimated_minutes, cards, course_id]
       additionalProperties: false
       description: Пояснения к вопросам и правильные ответы не возвращаются — только в `AttemptResult.results`.
       properties:
@@ -942,6 +974,7 @@ components:
         summary: { type: string }
         estimated_minutes: { type: integer, minimum: 1, maximum: 30 }
         cards: { type: array, items: { $ref: '#/components/schemas/LessonCard' } }
+        course_id: { $ref: '#/components/schemas/Uuid' }
     AttemptRequest:
       type: object
       required: [answers]
@@ -1017,12 +1050,38 @@ components:
         modules: { type: array, items: { $ref: '#/components/schemas/ModuleSummary' } }
     Course:
       type: object
-      required: [units, total_modules, passed_modules]
+      required: [id, slug, title, description, units, total_modules, passed_modules]
       additionalProperties: false
       properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
         units: { type: array, items: { $ref: '#/components/schemas/CourseUnit' } }
         total_modules: { type: integer, minimum: 0 }
         passed_modules: { type: integer, minimum: 0 }
+
+    CourseSummary:
+      type: object
+      required: [id, slug, title, description, display_order, total_modules, passed_modules, total_units, passed_units]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        display_order: { type: integer }
+        total_modules: { type: integer, minimum: 0 }
+        passed_modules: { type: integer, minimum: 0 }
+        total_units: { type: integer, minimum: 0 }
+        passed_units: { type: integer, minimum: 0 }
+    CourseList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/CourseSummary' } }
 
     EarnedAchievement:
       type: object

@@ -22,7 +22,9 @@ const (
 	FirstLessonPassed  = "FIRST_LESSON_PASSED"
 	ThreeLessonsPassed = "THREE_LESSONS_PASSED"
 	HalfCourse         = "HALF_COURSE"
-	CourseCompleted    = "COURSE_COMPLETED"
+	// CourseCompleted — достижение за курс «Финансовая грамотность»; код достижения за курс
+	// задаёт learning_courses.completion_achievement_code (E5).
+	CourseCompleted = "COURSE_COMPLETED"
 )
 
 // rules — порог числа уникальных пройденных опубликованных модулей для каждого кода.
@@ -102,9 +104,9 @@ func eligible(ctx context.Context, tx *sql.Tx, userID uuid.UUID) ([]string, erro
 		               WHERE a.user_id = $1 AND a.module_id = m.id AND a.passed) AS passed
 		FROM learning_modules m WHERE m.is_published)
 	`
-	var total, passed int
-	if err := tx.QueryRowContext(ctx, mods+`SELECT count(*), count(*) FILTER (WHERE passed) FROM mods`, userID).
-		Scan(&total, &passed); err != nil {
+	var passed int
+	if err := tx.QueryRowContext(ctx, mods+`SELECT count(*) FILTER (WHERE passed) FROM mods`, userID).
+		Scan(&passed); err != nil {
 		return nil, fmt.Errorf("count passed modules: %w", err)
 	}
 	var codes []string
@@ -113,8 +115,31 @@ func eligible(ctx context.Context, tx *sql.Tx, userID uuid.UUID) ([]string, erro
 			codes = append(codes, rule.code)
 		}
 	}
-	if total > 0 && passed == total {
-		codes = append(codes, CourseCompleted)
+	// За курс — его completion_achievement_code, когда пройдены все опубликованные модули курса (E5).
+	courses, err := tx.QueryContext(ctx, mods+
+		`SELECT c.completion_achievement_code
+		 FROM learning_courses c
+		 JOIN learning_units u ON u.course_id = c.id
+		 JOIN mods ON mods.unit_id = u.id
+		 WHERE c.completion_achievement_code IS NOT NULL
+		 GROUP BY c.id, c.completion_achievement_code, c.display_order HAVING bool_and(mods.passed)
+		 ORDER BY c.display_order`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("select completed courses: %w", err)
+	}
+	for courses.Next() {
+		var code string
+		if err := courses.Scan(&code); err != nil {
+			courses.Close()
+			return nil, fmt.Errorf("scan course: %w", err)
+		}
+		codes = append(codes, code)
+	}
+	if err := courses.Close(); err != nil {
+		return nil, fmt.Errorf("close courses: %w", err)
+	}
+	if err := courses.Err(); err != nil {
+		return nil, fmt.Errorf("iterate courses: %w", err)
 	}
 	rows, err := tx.QueryContext(ctx, mods+
 		`SELECT u.slug FROM learning_units u JOIN mods ON mods.unit_id = u.id
