@@ -40,7 +40,8 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 	goalRepo := goals.NewRepository(db)
 	learningRepo := learning.NewRepository(db)
 	awarder := achievements.NewService(db)
-	// Расчётный сервис используется только маршрутом прогнозов (§8.4).
+	// Расчётный сервис используется только маршрутом прогнозов (§8.4); вызовы идут через
+	// circuit breaker (E6), проверка здоровья для /readyz — напрямую.
 	calc := calculation.NewClient(cfg.CalculationURL)
 	return Deps{
 		// Готовность определяет только PostgreSQL; расчётный сервис показывается информационно.
@@ -52,7 +53,7 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 
 		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),
 		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
-		Projections:  projections.NewHandler(projections.NewService(calc, goalRepo)),
+		Projections:  projections.NewHandler(projections.NewService(calculation.NewBreaker(calc), goalRepo)),
 		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, cfg.PassPercent)),
 		Achievements: achievements.NewHandler(awarder),
 	}, nil
