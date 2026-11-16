@@ -334,3 +334,23 @@
 | `TestStreakRoutesRemoved` | 0 | `GET /learning/streak`, `PATCH /me` → 404; в OpenAPI операций серии нет |
 
 Не запускалось: integration test на эмуляторе — выполняется в E7.
+
+## E5 — курс инвестирования (2026-11-16)
+
+Окружение то же, что в E4. Go-проверки выполнялись в контейнере `golang:1.27.4` (R-02).
+
+| Команда | Код | Результат |
+|---|---|---|
+| `migrate down 1` → `up` (000005); seed ×2; `assert_seed.sql`; `assert_constraints.sql` | 0 | `assert_seed: OK`, 34 случая отклонены (E5.1) |
+| `docker compose -p microinvest-test run --rm db-migrate` ×2 на заполненной БД | 0 | `db-migrate: done` оба раза; financial-literacy 5/17, investing-masters 4/16 |
+| `go run ./cmd/coursegen` | 1 → 0 | первый запуск: запрещённое слово «Покупайте» в неверном варианте ответа (урок `fear-and-greed`), формулировка исправлена; повтор: 9 разделов, 33 урока |
+| `go test ./cmd/coursegen` | 0 | `TestCourseShape`: 2 курса, 9 разделов, 33 урока (17 + 16); `TestValidateCourses` |
+| `make lint-contracts` / `make test-contract` | 0 / 0 | OpenAPI валиден, `courses.response.200.json` соответствует `CourseList` |
+| `make lint` | 0 | gofmt/vet (+integration), cargo fmt/clippy, dart format (83 файла), flutter analyze |
+| `make test-go` / `make test-rust` / `flutter test` | 0 / 0 / 0 | Go 11 ok, Rust ok, Flutter 182 (было 178: +4 `courses_test.dart`) |
+| `make test-integration` | 1 → 0 | первый запуск: `TestAchievementsAndProgressThroughCourse` ждал, что после первого курса открыты все достижения; проверка уточнена (открыты ровно награды первого курса); повтор: все пакеты ok, `-race`; `TestInvestingCourseIndependentChain` PASS |
+| `make test-e2e-docker` | 0 | 18 PASS |
+| `make smoke` | 2 → 0 | первый запуск: `/readyz` 503, стенд перезапускался после acceptance; повтор: `SMOKE OK`, каталог из 2 курсов |
+| `make acceptance` | 0 | `ACCEPTANCE OK (шаги 3–14)` за 27 s; шаг 10a: каталог 17/16, `MODULE_LOCKED` на 2-м уроке второго курса, 1-й урок сдан без первого курса |
+
+Не запускалось: integration test на эмуляторе — выполняется в E7.

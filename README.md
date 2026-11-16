@@ -117,9 +117,11 @@ curl -s -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
 docker compose pause calculation-rust                      # прогноз → 503 через ~2 s, взносы/цели работают
 docker compose unpause calculation-rust
 
-# обучение: курс из 5 разделов и 17 уроков (открываются по очереди), карточки без ключей ответов,
+# обучение: два курса — «Финансовая грамотность» (5 разделов, 17 уроков) и «Инвестирование: уроки великих
+# инвесторов» (4 раздела, 16 уроков); уроки открываются по очереди внутри курса, карточки без ключей ответов,
 # сдача теста (оценивает сервер) с разбором, прогресс и достижения. Контент — db/content/course/*.json
-curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/course   # разделы, уроки, статусы
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/courses  # каталог курсов с прогрессом
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/course   # курс по умолчанию; ?course_id=<id> — другой
 M=10000000-0000-4000-8000-000000000004                     # первый урок курса
 curl -s -H "Authorization: Bearer <token>" localhost:8080/api/v1/learning/modules/$M   # карточки, вопросы и варианты (id, label)
 curl -s -H "Authorization: Bearer <token>" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
