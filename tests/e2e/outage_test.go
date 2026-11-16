@@ -8,6 +8,7 @@ import (
 	"net"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,5 +138,57 @@ func TestNFR05_RustNotPublished(t *testing.T) {
 	}
 	if p := cfg.Services["api-go"].Ports; len(p) != 1 {
 		t.Errorf("compose.yaml: api-go должен публиковать ровно один порт, получено %v", p)
+	}
+}
+
+// E6: circuit breaker Go → Rust. После 5 отказов подряд прогнозы получают 503 сразу, без
+// ожидания тайм-аута соединения; после запуска Rust breaker закрывается не позже чем через
+// OpenDuration (5 s) и один пробный вызов. Остальные операции работают всё это время.
+func TestE6_CircuitBreaker(t *testing.T) {
+	u := register(t)
+	expect(t, u.do(t, "POST", "/api/v1/projections", projectionBody, ""), 200, "прогноз до отказа")
+
+	compose(t, "stop", "calculation-rust")
+	stopped := true
+	t.Cleanup(func() {
+		if stopped {
+			compose(t, "start", "calculation-rust")
+		}
+		waitReady(t, "up")
+		// Следующие тесты не должны застать открытый breaker.
+		deadline := time.Now().Add(15 * time.Second)
+		for u.do(t, "POST", "/api/v1/projections", projectionBody, "").Status != 200 && time.Now().Before(deadline) {
+			time.Sleep(500 * time.Millisecond)
+		}
+	})
+	waitReady(t, "down")
+
+	for i := 1; i <= 5; i++ {
+		expectProjection503(t, u, "отказ "+string(rune('0'+i)))
+	}
+	fast := expectProjection503(t, u, "breaker открыт")
+	if fast >= 100*time.Millisecond {
+		t.Errorf("при открытом breaker 503 за %v, ожидалось < 100ms", fast)
+	}
+	checkCoreWorks(t, u)
+
+	compose(t, "start", "calculation-rust")
+	stopped = false
+	waitReady(t, "up")
+	started := time.Now()
+	for {
+		r := u.do(t, "POST", "/api/v1/projections", projectionBody, "")
+		if r.Status == 200 {
+			t.Logf("прогноз восстановлен через %v после готовности Rust", time.Since(started).Round(time.Millisecond))
+			break
+		}
+		expect(t, r, 503, "до закрытия breaker")
+		if time.Since(started) > 5*time.Second+2*time.Second {
+			t.Fatalf("breaker не закрылся за OpenDuration + 2 s")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if logs := compose(t, "logs", "--no-color", "api-go"); !strings.Contains(logs, "calculation_circuit") {
+		t.Error("в логах Go нет перехода calculation_circuit")
 	}
 }

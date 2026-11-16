@@ -354,3 +354,15 @@
 | `make acceptance` | 0 | `ACCEPTANCE OK (шаги 3–14)` за 27 s; шаг 10a: каталог 17/16, `MODULE_LOCKED` на 2-м уроке второго курса, 1-й урок сдан без первого курса |
 
 Не запускалось: integration test на эмуляторе — выполняется в E7.
+
+## E6 — circuit breaker Go→Rust (2026-11-16)
+
+| Команда | Код | Результат |
+|---|---|---|
+| `go test -race -count=3 -run Breaker ./internal/calculation` | 0 | 5 тестов × 3 PASS: порог 4/5, open не вызывает Rust, half-open с одним пробным вызовом, повторное открытие, сброс счётчика на 422/502/200, отмена клиентом, 50 конкурентных вызовов в half-open — до Rust дошёл ровно 1 |
+| `make test-go` | 0 | 11 пакетов ok |
+| `make test-integration` | 0 | все пакеты ok, `-race` |
+| `make lint`; `go vet -tags=e2e ./...` (tests/e2e) | 0 / 0 | без замечаний |
+| `make test-e2e-docker` | 0 | 19 PASS (+`TestE6_CircuitBreaker`): 5 отказов по 502 ms, затем 503 за 1 ms; взносы и обучение работают; после готовности Rust прогноз 200 через 3,8 s; в логах Go есть `calculation_circuit` |
+
+Не запускалось: нагрузочный тест прогнозов в отказе Rust (`scripts/load_test.sh`) после E6.
