@@ -217,7 +217,7 @@ void main() {
     // 8. Достижения: получены 2 из 12 (4 за уроки и курс, 3 за серии, 5 за разделы).
     await go('/achievements');
     await waitFor(find.byKey(const Key('achievements-count')));
-    expect(find.text('Получено 2 из 12'), findsOneWidget);
+    expect(find.text('Получено 2 из 9'), findsOneWidget);
     await shot('12_achievements');
 
     debugPrint('[flow] 9 dashboard');
@@ -232,11 +232,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    // Серия: сегодня засчитано (день считает сервер по поясу пользователя).
-    await tapVisible(find.byKey(const Key('streak-hint')));
-    expect(find.byKey(const Key('streak-current')), findsOneWidget);
-    expect(find.text('1 день'), findsOneWidget);
-    expect(find.text('Сегодня занятие выполнено'), findsOneWidget);
     await shot('13_dashboard_final');
 
     debugPrint('[flow] 10 learning path');

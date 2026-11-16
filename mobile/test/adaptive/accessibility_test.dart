@@ -40,8 +40,6 @@ void main() {
         final handle = tester.ensureSemantics();
         final app = SignedIn();
         when(() => app.learning.course()).thenAnswer((_) async => _course);
-        when(() => app.streaks.streak())
-            .thenAnswer((_) async => streakOf(3, today: true));
         await app.pump(tester, themeMode: mode);
         if (route != '/home') await goTo(tester, route);
         expect(

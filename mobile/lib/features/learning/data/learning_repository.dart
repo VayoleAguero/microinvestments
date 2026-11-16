@@ -228,7 +228,6 @@ class AttemptResult {
     required this.passed,
     required this.newAchievements,
     this.results = const [],
-    this.streak,
   });
 
   factory AttemptResult.fromJson(Json json) => AttemptResult(
@@ -242,9 +241,6 @@ class AttemptResult {
       EarnedAchievement.fromJson,
     ),
     results: readList(json, 'results', QuestionResult.fromJson),
-    streak: json['streak'] is Map<String, dynamic>
-        ? AttemptStreak.fromJson(json['streak'] as Json)
-        : null,
   );
 
   final String attemptId;
@@ -253,20 +249,6 @@ class AttemptResult {
   final bool passed;
   final List<EarnedAchievement> newAchievements;
   final List<QuestionResult> results;
-
-  /// Серия дней после попытки (`AttemptStreak`).
-  final AttemptStreak? streak;
-}
-
-/// Серия в ответе на попытку.
-class AttemptStreak {
-  const AttemptStreak(this.current, this.extendedToday);
-  factory AttemptStreak.fromJson(Json j) => AttemptStreak(
-    readInt(j, 'current_streak'),
-    readBool(j, 'extended_today'),
-  );
-  final int current;
-  final bool extendedToday;
 }
 
 class LearningProgress {

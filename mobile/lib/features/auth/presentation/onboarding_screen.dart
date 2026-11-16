@@ -211,7 +211,7 @@ class _ArtPainter extends CustomPainter {
       final o = Offset(c.dx + r * 0.55, c.dy - r * 0.45 + i * r * 0.16);
       canvas.drawOval(
         Rect.fromCenter(center: o, width: r * 0.42, height: r * 0.16),
-        fill..color = i.isEven ? app.streak : scheme.tertiaryContainer,
+        fill..color = i.isEven ? app.accent : scheme.tertiaryContainer,
       );
     }
   }
@@ -237,7 +237,7 @@ class _ArtPainter extends CustomPainter {
       ..lineTo(top.dx + r * 0.4, top.dy + r * 0.12)
       ..lineTo(top.dx, top.dy + r * 0.24)
       ..close();
-    canvas.drawPath(flag, fill..color = app.streak);
+    canvas.drawPath(flag, fill..color = app.accent);
   }
 
   // Дорожка из узлов-кружков «змейкой».

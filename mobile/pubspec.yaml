@@ -45,7 +45,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   # Apache-2.0; пояс IANA устройства для серии дней (E2). Версия закреплена.
-  flutter_timezone: 5.1.1
 
 dev_dependencies:
   flutter_test:

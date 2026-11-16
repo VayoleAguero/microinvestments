@@ -6,9 +6,9 @@ import 'tokens.dart';
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
-    required this.streak,
-    required this.streakContainer,
-    required this.onStreakContainer,
+    required this.accent,
+    required this.accentContainer,
+    required this.onAccentContainer,
     required this.success,
     required this.cardText,
     required this.cardExample,
@@ -19,35 +19,35 @@ class AppColors extends ThemeExtension<AppColors> {
   });
 
   static const light = AppColors(
-    streak: Palette.streak,
-    streakContainer: Palette.streakContainer,
-    onStreakContainer: Palette.onStreakContainer,
+    accent: Palette.accent,
+    accentContainer: Palette.accentContainer,
+    onAccentContainer: Palette.onAccentContainer,
     success: Palette.primary,
     cardText: Palette.surfaceContainer,
     cardExample: Palette.secondaryContainer,
     cardTip: Palette.primaryContainer,
     cardTerm: Palette.surfaceContainerHigh,
-    cardWarning: Palette.streakContainer,
-    onCardWarning: Palette.onStreakContainer,
+    cardWarning: Palette.accentContainer,
+    onCardWarning: Palette.onAccentContainer,
   );
 
   static const dark = AppColors(
-    streak: Palette.streakDark,
-    streakContainer: Palette.streakContainerDark,
-    onStreakContainer: Palette.onStreakContainerDark,
+    accent: Palette.accentDark,
+    accentContainer: Palette.accentContainerDark,
+    onAccentContainer: Palette.onAccentContainerDark,
     success: Palette.primaryDark,
     cardText: Palette.surfaceContainerDark,
     cardExample: Palette.secondaryContainerDark,
     cardTip: Palette.primaryContainerDark,
     cardTerm: Palette.surfaceContainerHighDark,
-    cardWarning: Palette.streakContainerDark,
-    onCardWarning: Palette.onStreakContainerDark,
+    cardWarning: Palette.accentContainerDark,
+    onCardWarning: Palette.onAccentContainerDark,
   );
 
   /// Огонёк и акцент стрика (крупные иконки/текст: контраст ≥ 3:1).
-  final Color streak;
-  final Color streakContainer;
-  final Color onStreakContainer;
+  final Color accent;
+  final Color accentContainer;
+  final Color onAccentContainer;
   final Color success;
   final Color cardText;
   final Color cardExample;
@@ -61,9 +61,9 @@ class AppColors extends ThemeExtension<AppColors> {
 
   @override
   AppColors copyWith({
-    Color? streak,
-    Color? streakContainer,
-    Color? onStreakContainer,
+    Color? accent,
+    Color? accentContainer,
+    Color? onAccentContainer,
     Color? success,
     Color? cardText,
     Color? cardExample,
@@ -72,9 +72,9 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? cardWarning,
     Color? onCardWarning,
   }) => AppColors(
-    streak: streak ?? this.streak,
-    streakContainer: streakContainer ?? this.streakContainer,
-    onStreakContainer: onStreakContainer ?? this.onStreakContainer,
+    accent: accent ?? this.accent,
+    accentContainer: accentContainer ?? this.accentContainer,
+    onAccentContainer: onAccentContainer ?? this.onAccentContainer,
     success: success ?? this.success,
     cardText: cardText ?? this.cardText,
     cardExample: cardExample ?? this.cardExample,
@@ -89,9 +89,9 @@ class AppColors extends ThemeExtension<AppColors> {
     if (other == null) return this;
     Color l(Color a, Color b) => Color.lerp(a, b, t)!;
     return AppColors(
-      streak: l(streak, other.streak),
-      streakContainer: l(streakContainer, other.streakContainer),
-      onStreakContainer: l(onStreakContainer, other.onStreakContainer),
+      accent: l(accent, other.accent),
+      accentContainer: l(accentContainer, other.accentContainer),
+      onAccentContainer: l(onAccentContainer, other.onAccentContainer),
       success: l(success, other.success),
       cardText: l(cardText, other.cardText),
       cardExample: l(cardExample, other.cardExample),

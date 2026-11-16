@@ -6,9 +6,7 @@ import '../../../core/widgets/disclaimer_banner.dart';
 import '../../../core/theme/theme_mode.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/streak_widgets.dart';
 import '../../auth/application/session.dart';
-import '../../streak/data/streak_repository.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -43,7 +41,6 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider).value;
-    final streak = ref.watch(streakProvider);
     final mode = ref.watch(themeModeProvider);
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
@@ -90,38 +87,6 @@ class ProfileScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: Space.s),
             child: Column(
               children: [
-                ListTile(
-                  leading: StreakBadge(days: streak.value?.current ?? 0),
-                  title: const Text('Лучшая серия занятий'),
-                  subtitle: Text(switch (streak) {
-                    AsyncData(:final value) =>
-                      '${daysLabel(value.longest)} · сейчас ${daysLabel(value.current)}',
-                    AsyncError() => 'Недоступно',
-                    _ => '…',
-                  }, key: const Key('profile-streak')),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.schedule_rounded),
-                  title: const Text('Часовой пояс'),
-                  subtitle: Text(
-                    streak.value?.timeZone ?? user?.timeZone ?? '—',
-                    key: const Key('profile-time-zone'),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Space.l,
-                    0,
-                    Space.l,
-                    Space.s,
-                  ),
-                  child: Text(
-                    'День серии засчитывается по этому поясу. Он берётся с '
-                    'устройства и меняется не чаще раза в сутки.',
-                    style: text.bodySmall,
-                  ),
-                ),
-                const Divider(),
                 ListTile(
                   leading: const Icon(Icons.emoji_events_rounded),
                   title: const Text('Достижения'),

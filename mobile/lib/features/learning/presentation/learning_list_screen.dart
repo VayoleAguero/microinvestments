@@ -7,8 +7,6 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_section.dart';
 import '../../../core/widgets/lesson_node.dart';
 import '../../../core/widgets/progress_ring.dart';
-import '../../../core/widgets/streak_widgets.dart';
-import '../../streak/data/streak_repository.dart';
 import '../data/learning_repository.dart';
 
 /// Путь курса: прогресс и серия сверху, разделы — плашками, уроки — узлами «змейкой».
@@ -19,7 +17,6 @@ class LearningListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final course = ref.watch(courseProvider);
     final progress = ref.watch(progressProvider).value;
-    final streak = ref.watch(streakProvider).value;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -40,8 +37,7 @@ class LearningListScreen extends ConsumerWidget {
           onRefresh: () async {
             ref
               ..invalidate(progressProvider)
-              ..invalidate(courseProvider)
-              ..invalidate(streakProvider);
+              ..invalidate(courseProvider);
             try {
               await ref.read(courseProvider.future);
             } on Object {
@@ -80,7 +76,6 @@ class LearningListScreen extends ConsumerWidget {
                           style: text.titleMedium,
                         ),
                       ),
-                      if (streak != null) StreakBadge(days: streak.current),
                     ],
                   ),
                 ),

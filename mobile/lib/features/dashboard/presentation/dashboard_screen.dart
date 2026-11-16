@@ -9,14 +9,11 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_section.dart';
 import '../../../core/widgets/disclaimer_banner.dart';
 import '../../../core/widgets/progress_ring.dart';
-import '../../../core/widgets/streak_widgets.dart';
 import '../../goals/data/goals_repository.dart';
 import '../../learning/data/learning_repository.dart';
 import '../../portfolio/data/portfolio_repository.dart';
-import '../../streak/data/streak_repository.dart';
-import '../../streak/presentation/streak_card.dart';
 
-/// Главный экран: виртуальный баланс, серия, продолжение курса, ближайшая цель, расчёт.
+/// Главный экран: виртуальный баланс, продолжение курса, ближайшая цель, расчёт.
 /// Сумма виртуальных взносов и расчётный сценарий показываются раздельно.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -26,7 +23,6 @@ class DashboardScreen extends ConsumerWidget {
     final portfolio = ref.watch(portfolioProvider);
     final goals = ref.watch(goalsProvider);
     final progress = ref.watch(progressProvider);
-    final streak = ref.watch(streakProvider);
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
 
@@ -35,8 +31,7 @@ class DashboardScreen extends ConsumerWidget {
         ..invalidate(portfolioProvider)
         ..invalidate(goalsProvider)
         ..invalidate(progressProvider)
-        ..invalidate(courseProvider)
-        ..invalidate(streakProvider);
+        ..invalidate(courseProvider);
       try {
         await ref.read(portfolioProvider.future);
       } on Object {
@@ -45,16 +40,7 @@ class DashboardScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Главная'),
-        actions: [
-          if (streak.value case final s?)
-            Padding(
-              padding: const EdgeInsets.only(right: Space.l),
-              child: StreakBadge(days: s.current),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Главная')),
       body: RefreshIndicator(
         onRefresh: refresh,
         child: ListView(
@@ -81,7 +67,6 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: Space.xs),
-            const StreakCard(),
             const _ContinueLearning(),
             AppCard(
               child: Column(

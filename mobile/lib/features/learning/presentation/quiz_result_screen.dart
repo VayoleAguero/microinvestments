@@ -7,8 +7,6 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/celebration.dart';
 import '../../../core/widgets/progress_ring.dart';
-import '../../../core/widgets/streak_widgets.dart';
-import '../../streak/data/streak_repository.dart' show daysLabel;
 import '../data/learning_repository.dart';
 
 /// Результат попытки и разбор: по каждому вопросу ваш ответ, правильный и пояснение.
@@ -65,25 +63,6 @@ class QuizResultScreen extends ConsumerWidget {
             key: const Key('quiz-score'),
             textAlign: TextAlign.center,
           ),
-          if (result.streak case final s? when s.current > 0) ...[
-            const SizedBox(height: 12),
-            Row(
-              key: const Key('quiz-streak'),
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                StreakBadge(days: s.current),
-                const SizedBox(width: Space.s),
-                Flexible(
-                  child: Text(
-                    s.extendedToday
-                        ? 'Серия: ${daysLabel(s.current)} подряд'
-                        : 'Серия: ${daysLabel(s.current)}, сегодня уже засчитано',
-                    style: text.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-          ],
           if (!result.passed) ...[
             const SizedBox(height: 8),
             const Text(

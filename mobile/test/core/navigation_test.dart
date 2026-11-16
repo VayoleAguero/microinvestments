@@ -37,6 +37,6 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.byKey(const Key('streak-card')), findsOneWidget);
+    expect(find.byKey(const Key('streak-card')), findsNothing);
   });
 }

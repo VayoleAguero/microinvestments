@@ -45,7 +45,7 @@ class _CelebrationState extends State<Celebration>
     final colors = [
       scheme.primary,
       scheme.secondary,
-      AppColors.of(context).streak,
+      AppColors.of(context).accent,
       scheme.primaryContainer,
     ];
     return ExcludeSemantics(

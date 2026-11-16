@@ -3,12 +3,7 @@ import '../../../core/network/json.dart';
 
 /// Пользователь (`User`/`AuthUser` в OpenAPI).
 class User {
-  const User({
-    required this.id,
-    required this.email,
-    this.createdAt,
-    this.timeZone,
-  });
+  const User({required this.id, required this.email, this.createdAt});
 
   factory User.fromJson(Json json) => User(
     id: readString(json, 'id'),
@@ -16,15 +11,11 @@ class User {
     createdAt: json.containsKey('created_at')
         ? readTime(json, 'created_at')
         : null,
-    timeZone: readStringOrNull(json, 'time_zone'),
   );
 
   final String id;
   final String email;
   final DateTime? createdAt;
-
-  /// Часовой пояс IANA (есть в `GET /me`, нет в ответе входа).
-  final String? timeZone;
 }
 
 /// Результат входа/регистрации.

@@ -27,13 +27,13 @@ ThemeData buildTheme(Brightness brightness) {
         onSecondaryContainer: dark
             ? Palette.onSecondaryContainerDark
             : Palette.onSecondaryContainer,
-        tertiary: dark ? Palette.streakDark : Palette.streak,
+        tertiary: dark ? Palette.accentDark : Palette.accent,
         tertiaryContainer: dark
-            ? Palette.streakContainerDark
-            : Palette.streakContainer,
+            ? Palette.accentContainerDark
+            : Palette.accentContainer,
         onTertiaryContainer: dark
-            ? Palette.onStreakContainerDark
-            : Palette.onStreakContainer,
+            ? Palette.onAccentContainerDark
+            : Palette.onAccentContainer,
         surface: dark ? Palette.surfaceDark : Palette.surface,
         onSurface: dark ? Palette.onSurfaceDark : Palette.onSurface,
         onSurfaceVariant: dark

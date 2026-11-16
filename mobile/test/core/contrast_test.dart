@@ -48,9 +48,9 @@ void main() {
           s.onSecondaryContainer,
           s.secondaryContainer,
         ),
-        'onStreakContainer/streakContainer': (
-          app.onStreakContainer,
-          app.streakContainer,
+        'onAccentContainer/accentContainer': (
+          app.onAccentContainer,
+          app.accentContainer,
         ),
         'primary/surface (ссылки, текст кнопок)': (s.primary, s.surface),
         'primary/surfaceContainer': (s.primary, s.surfaceContainer),
@@ -67,8 +67,8 @@ void main() {
       }
       // Иконки, крупный текст, обводки активных элементов: ≥ 3:1.
       final large = <String, (Color, Color)>{
-        'streak/surface': (app.streak, s.surface),
-        'streak/surfaceContainer': (app.streak, s.surfaceContainer),
+        'accent/surface': (app.accent, s.surface),
+        'accent/surfaceContainer': (app.accent, s.surfaceContainer),
         'secondary/surface': (s.secondary, s.surface),
         'outline/surface': (s.outline, s.surface),
       };

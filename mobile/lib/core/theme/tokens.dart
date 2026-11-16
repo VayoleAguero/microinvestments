@@ -11,9 +11,11 @@ abstract final class Palette {
   static const onSecondary = Color(0xFFFFFFFF);
   static const secondaryContainer = Color(0xFFCCFBF1);
   static const onSecondaryContainer = Color(0xFF042F2E);
-  static const streak = Color(0xFFD97706); // янтарный: только стрик
-  static const streakContainer = Color(0xFFFEF3C7);
-  static const onStreakContainer = Color(0xFF451A03);
+  static const accent = Color(
+    0xFFD97706,
+  ); // янтарный акцент: предупреждения и праздничные элементы
+  static const accentContainer = Color(0xFFFEF3C7);
+  static const onAccentContainer = Color(0xFF451A03);
   static const surface = Color(0xFFF7FAF8);
   static const surfaceContainer = Color(0xFFFFFFFF);
   static const surfaceContainerHigh = Color(0xFFEEF4F0);
@@ -32,9 +34,9 @@ abstract final class Palette {
   static const onSecondaryDark = Color(0xFF003731);
   static const secondaryContainerDark = Color(0xFF134E4A);
   static const onSecondaryContainerDark = Color(0xFFCCFBF1);
-  static const streakDark = Color(0xFFFBBF24);
-  static const streakContainerDark = Color(0xFF4A3305);
-  static const onStreakContainerDark = Color(0xFFFEF3C7);
+  static const accentDark = Color(0xFFFBBF24);
+  static const accentContainerDark = Color(0xFF4A3305);
+  static const onAccentContainerDark = Color(0xFFFEF3C7);
   static const surfaceDark = Color(0xFF0E1512);
   static const surfaceContainerDark = Color(0xFF16201B);
   static const surfaceContainerHighDark = Color(0xFF1E2A24);

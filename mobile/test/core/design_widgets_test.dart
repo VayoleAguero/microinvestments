@@ -9,7 +9,6 @@ import 'package:microinvest_edu/core/widgets/app_card.dart';
 import 'package:microinvest_edu/core/widgets/lesson_node.dart';
 import 'package:microinvest_edu/core/widgets/loading_view.dart';
 import 'package:microinvest_edu/core/widgets/progress_ring.dart';
-import 'package:microinvest_edu/core/widgets/streak_widgets.dart';
 
 Future<void> pumpThemed(
   WidgetTester tester,
@@ -134,27 +133,6 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('StreakBadge и WeekStrip', (tester) async {
-    await pumpThemed(
-      tester,
-      Column(
-        children: [
-          const StreakBadge(days: 4, large: true),
-          WeekStrip(
-            days: [
-              for (var i = 0; i < 7; i++)
-                (date: DateTime.utc(2026, 11, 6 + i), completed: i.isOdd),
-            ],
-          ),
-        ],
-      ),
-    );
-    expect(find.text('4'), findsOneWidget);
-    expect(find.bySemanticsLabel('Серия занятий: 4'), findsOneWidget);
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(3));
-    expect(find.bySemanticsLabel('12 ноября: занятия не было'), findsOneWidget);
-  });
-
   testWidgets('AmountText не переносится и не обрезается при 200 %', (
     tester,
   ) async {
@@ -233,7 +211,6 @@ void main() {
       tester,
       const Column(
         children: [
-          StreakBadge(days: 0),
           ProgressRing(value: 1, semanticsLabel: 'Готово'),
           EduBadge(),
         ],
