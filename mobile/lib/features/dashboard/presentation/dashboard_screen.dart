@@ -31,7 +31,8 @@ class DashboardScreen extends ConsumerWidget {
         ..invalidate(portfolioProvider)
         ..invalidate(goalsProvider)
         ..invalidate(progressProvider)
-        ..invalidate(courseProvider);
+        ..invalidate(coursesProvider)
+        ..invalidate(continueCourseProvider);
       try {
         await ref.read(portfolioProvider.future);
       } on Object {
@@ -242,16 +243,23 @@ class _ContinueLearning extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
-    final course = ref.watch(courseProvider);
+    final course = ref.watch(continueCourseProvider).value;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final next = course.value?.modules
-        .where((m) => !m.passed && !m.locked)
-        .firstOrNull;
-    return AppCard(
-      onTap: () => next == null
+    final next = course?.next;
+    // Открываем урок в контексте его курса: экран «Обучение» и подсказка
+    // о блокировке покажут тот же курс.
+    void open() {
+      if (course != null && course.id.isNotEmpty) {
+        ref.read(selectedCourseProvider.notifier).select(course.id);
+      }
+      next == null
           ? context.go('/learning')
-          : context.push('/learning/${next.id}'),
+          : context.push('/learning/${next.id}');
+    }
+
+    return AppCard(
+      onTap: open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -275,7 +283,7 @@ class _ContinueLearning extends ConsumerWidget {
                       Text(
                         next == null
                             ? (p.passed == p.total && p.total > 0
-                                  ? 'Курс пройден'
+                                  ? 'Все курсы пройдены'
                                   : 'Продолжить обучение')
                             : 'Продолжить: ${next.title}',
                         key: const Key('continue-learning'),

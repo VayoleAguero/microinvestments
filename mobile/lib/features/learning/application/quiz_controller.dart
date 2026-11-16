@@ -84,6 +84,8 @@ class QuizController extends Notifier<QuizState> {
       state = state.copyWith(submitting: false, result: result);
       ref
         ..invalidate(courseProvider)
+        ..invalidate(coursesProvider)
+        ..invalidate(continueCourseProvider)
         ..invalidate(moduleProvider(moduleId))
         ..invalidate(progressProvider)
         ..invalidate(achievementsProvider);

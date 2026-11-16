@@ -165,10 +165,25 @@ class CourseUnit {
 }
 
 class Course {
-  const Course(this.units);
-  factory Course.fromJson(Json j) =>
-      Course(readList(j, 'units', CourseUnit.fromJson));
+  const Course(
+    this.units, {
+    this.id = '',
+    this.slug = '',
+    this.title = '',
+    this.description = '',
+  });
+  factory Course.fromJson(Json j) => Course(
+    readList(j, 'units', CourseUnit.fromJson),
+    id: readString(j, 'id'),
+    slug: readString(j, 'slug'),
+    title: readString(j, 'title'),
+    description: readString(j, 'description'),
+  );
   final List<CourseUnit> units;
+  final String id;
+  final String slug;
+  final String title;
+  final String description;
 
   List<ModuleSummary> get modules => [for (final u in units) ...u.modules];
 
@@ -178,6 +193,44 @@ class Course {
     final i = all.indexWhere((m) => m.id == moduleId);
     return i > 0 ? all[i - 1] : null;
   }
+
+  /// Номер урока внутри курса (1..N): `display_order` в API сквозной по всем курсам.
+  int numberOf(String moduleId) =>
+      modules.indexWhere((m) => m.id == moduleId) + 1;
+
+  /// Первый урок, который можно сдать сейчас.
+  ModuleSummary? get next =>
+      modules.where((m) => !m.passed && !m.locked).firstOrNull;
+}
+
+/// Курс в каталоге (`CourseSummary`).
+class CourseSummary {
+  const CourseSummary({
+    required this.id,
+    required this.title,
+    this.slug = '',
+    this.description = '',
+    this.totalModules = 0,
+    this.passedModules = 0,
+  });
+
+  factory CourseSummary.fromJson(Json j) => CourseSummary(
+    id: readString(j, 'id'),
+    slug: readString(j, 'slug'),
+    title: readString(j, 'title'),
+    description: readString(j, 'description'),
+    totalModules: readInt(j, 'total_modules'),
+    passedModules: readInt(j, 'passed_modules'),
+  );
+
+  final String id;
+  final String slug;
+  final String title;
+  final String description;
+  final int totalModules;
+  final int passedModules;
+
+  bool get completed => totalModules > 0 && passedModules == totalModules;
 }
 
 /// Достижение, выданное попыткой (`EarnedAchievement`).
@@ -282,8 +335,18 @@ class LearningRepository {
     ModuleSummary.fromJson,
   ).items;
 
-  Future<Course> course() async =>
-      Course.fromJson(await _api.get('/learning/course'));
+  Future<List<CourseSummary>> courses() async => ApiPage.fromJson(
+    await _api.get('/learning/courses', query: {'limit': 100}),
+    CourseSummary.fromJson,
+  ).items;
+
+  /// [courseId] == null — курс по умолчанию (первый в каталоге).
+  Future<Course> course([String? courseId]) async => Course.fromJson(
+    await _api.get(
+      '/learning/course',
+      query: courseId == null ? null : {'course_id': courseId},
+    ),
+  );
 
   Future<ModuleDetail> module(String id) async =>
       ModuleDetail.fromJson(await _api.get('/learning/modules/$id'));
@@ -315,9 +378,42 @@ final learningRepositoryProvider = Provider<LearningRepository>(
   (ref) => LearningRepository(ref.watch(apiClientProvider)),
 );
 
+/// Курс, выбранный на экране «Обучение» (id); null — курс по умолчанию.
+class SelectedCourse extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(currentUserIdProvider);
+    return null;
+  }
+
+  void select(String? courseId) => state = courseId;
+}
+
+final selectedCourseProvider = NotifierProvider<SelectedCourse, String?>(
+  SelectedCourse.new,
+);
+
+final coursesProvider = FutureProvider.autoDispose<List<CourseSummary>>((
+  ref,
+) async {
+  ref.watch(currentUserIdProvider);
+  return ref.watch(learningRepositoryProvider).courses();
+});
+
 final courseProvider = FutureProvider.autoDispose<Course>((ref) async {
   ref.watch(currentUserIdProvider);
-  return ref.watch(learningRepositoryProvider).course();
+  final id = ref.watch(selectedCourseProvider);
+  return ref.watch(learningRepositoryProvider).course(id);
+});
+
+/// Курс для «Продолжить обучение» на главной: первый незавершённый в каталоге
+/// (если пройдены все — последний).
+final continueCourseProvider = FutureProvider.autoDispose<Course>((ref) async {
+  ref.watch(currentUserIdProvider);
+  final repo = ref.watch(learningRepositoryProvider);
+  final all = await ref.watch(coursesProvider.future);
+  final target = all.where((c) => !c.completed).firstOrNull ?? all.lastOrNull;
+  return repo.course(target?.id);
 });
 
 final moduleProvider = FutureProvider.autoDispose.family<ModuleDetail, String>((

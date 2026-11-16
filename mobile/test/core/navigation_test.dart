@@ -24,7 +24,7 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
-  testWidgets('главная: бейдж «Учебный» у баланса и карточка серии', (
+  testWidgets('главная: бейдж «Учебный» у баланса, без карточки серии', (
     tester,
   ) async {
     final app = SignedIn();
