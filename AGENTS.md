@@ -1,7 +1,7 @@
 # AGENTS.md — краткая памятка для AI-агента
 
 **Главный документ:** `AGENT_IMPLEMENTATION_PLAN_MICROINVEST_GO_RUST.md` (прочитать целиком).
-**Как выполнять этап:** `docs/stages/P<n>-*.md`, доработки — `docs/stages/E<n>-*.md` (карта и порядок — §0.1 плана: … P9 → E1 → E2 → E3 → P10). **Статус:** `docs/IMPLEMENTATION_STATUS.md`.
+**Как выполнять этап:** `docs/stages/P<n>-*.md`, доработки — `docs/stages/E<n>-*.md` (карта и порядок — §0.1 плана: … P9 → E1 → E2 → E3 → P10 → E4 → E5 → E6 → E7). **Статус:** `docs/IMPLEMENTATION_STATUS.md`.
 
 ## Порядок работы
 

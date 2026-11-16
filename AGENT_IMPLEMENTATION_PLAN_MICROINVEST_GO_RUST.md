@@ -49,8 +49,12 @@
 | **E2** Стрик обучения *(доработка)* | [docs/stages/E2-learning-streak.md](docs/stages/E2-learning-streak.md) | §5.7–5.8, §6.6, §12 | `db/migrations/000003_*`, `services/api-go/internal/{learning,streak,users}`, `mobile/lib/features/{dashboard,profile}` | серия дней по поясу пользователя, `GET /learning/streak`, достижения 3/7/30 |
 | **E3** Зелёный современный дизайн *(доработка)* | [docs/stages/E3-green-modern-design.md](docs/stages/E3-green-modern-design.md) | §9 | `mobile/lib/core/theme/`, `mobile/lib/core/widgets/`, `mobile/lib/features/*/presentation/`, `docs/DESIGN.md` | дизайн-токены, путь курса, тёмная тема, новые скриншоты |
 | **P10** Приёмка и ВКР | [docs/stages/P10-acceptance-thesis.md](docs/stages/P10-acceptance-thesis.md) | §13, §15, §17, §18, §21 | `docs/MVP_ACCEPTANCE.md`, `docs/THESIS_EVIDENCE.md`, `docs/diagram-specs/`, `docs/AI_USAGE_LOG.md`, `scripts/collect-evidence.sh` | прогон с чистого клона, FR/NFR связаны с тестами |
+| **E4** Отказ от серии дней *(доработка 2026-11-16)* | [docs/stages/E4-remove-streak.md](docs/stages/E4-remove-streak.md) | §21 п.4 | `db/migrations/000004_*`, `contracts/`, `services/api-go/internal/{learning,achievements,users}`, `mobile/` | серии нет ни в одном слое, ADR-002 |
+| **E5** Курс инвестирования *(доработка 2026-11-16)* | [docs/stages/E5-investing-course.md](docs/stages/E5-investing-course.md) | §5.6–5.8, §6.6, §9.1 | `db/migrations/000005_*`, `db/content/course/`, `contracts/`, `services/api-go/internal/{learning,achievements}`, `mobile/lib/features/learning/` | 2 курса, 33 урока, независимые цепочки открытия |
+| **E6** Circuit breaker Go→Rust *(доработка 2026-11-16)* | [docs/stages/E6-calculation-circuit-breaker.md](docs/stages/E6-calculation-circuit-breaker.md) | §6.5, §8.4 | `services/api-go/internal/calculation/`, `tests/e2e/` | быстрый 503 при отказе Rust, восстановление |
+| **E7** Повторная приёмка v1.1 | [docs/stages/E7-reacceptance.md](docs/stages/E7-reacceptance.md) | §13, §15, §17, §18, §21 | `docs/MVP_ACCEPTANCE.md`, `docs/THESIS_EVIDENCE.md`, `docs/diagram-specs/` | чистый демо-стенд, протокол v1.1 |
 
-Порядок: `P0 → P1 → (P2 ∥ P3) → P4 → (P5, P6) → P7 → P8 → P9 → E1 → E2 → E3 → P10`. E1–E3 — доработки по заказу владельца (2026-11-12); коммиты `E<n>.<k>: …`, теги `e<n>-done`, правила §0.2 те же.
+Порядок: `P0 → P1 → (P2 ∥ P3) → P4 → (P5, P6) → P7 → P8 → P9 → E1 → E2 → E3 → P10 → E4 → E5 → E6 → E7`. E1–E3 — доработки по заказу владельца (2026-11-12), E4–E7 — после v1.0-mvp (2026-11-16; E4 отменяет E2); коммиты `E<n>.<k>: …`, теги `e<n>-done`, правила §0.2 те же.
 
 Если нужно закрыть **конкретное требование**, а не этап:
 
