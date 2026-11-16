@@ -8,9 +8,14 @@
 //	go run ./cmd/coursegen            # перезаписать файлы
 //	go run ./cmd/coursegen -check     # exit 1, если файлы устарели
 //
-// UUID детерминированы номерами (раздел U, модуль M, вопрос Q, вариант O, карточка C):
+// Курсов может быть несколько (E5): список — в _course.json, файл раздела указывает свой курс.
+// Разделы одного курса идут подряд, курсы — в порядке _course.json; нумерация разделов и
+// модулей сквозная по всем курсам.
 //
-//	раздел   40000000-0000-4000-8000-<U>          модуль 10000000-0000-4000-8000-<M>
+// UUID детерминированы номерами (курс K, раздел U, модуль M, вопрос Q, вариант O, карточка C):
+//
+//	курс     60000000-0000-4000-8000-<K>
+//	раздел  40000000-0000-4000-8000-<U>          модуль 10000000-0000-4000-8000-<M>
 //	вопрос   20000000-0000-4000-8000-<M*10+Q>     вариант 30000000-0000-4000-8000-<M*100+Q*10+O>
 //	карточка 50000000-0000-4000-8000-<M*10+C>
 //
@@ -47,6 +52,10 @@ const (
 	maxOptions         = 4
 	maxCardRunes       = 700
 )
+
+// CourseRuleType — rule_type достижения за курс: выдаётся, когда пройдены все модули курса;
+// какой код у какого курса — learning_courses.completion_achievement_code.
+const CourseRuleType = "COURSE_COMPLETED"
 
 // UnitRuleType — rule_type достижений за раздел (achievement_definitions.rule_type).
 const UnitRuleType = "UNIT_COMPLETED"
@@ -102,7 +111,17 @@ type lesson struct {
 	order int // сквозной display_order, вычисляется
 }
 
+type course struct {
+	Slug                  string `json:"slug"`
+	Title                 string `json:"title"`
+	Description           string `json:"description"`
+	CompletionAchievement string `json:"completion_achievement"`
+
+	order int // display_order — порядок в _course.json
+}
+
 type unit struct {
+	Course      string      `json:"course"`
 	Unit        int         `json:"unit"`
 	Slug        string      `json:"slug"`
 	Title       string      `json:"title"`
@@ -111,8 +130,9 @@ type unit struct {
 	Lessons     []lesson    `json:"lessons"`
 }
 
-// Course — весь курс, загруженный и проверенный.
+// Course — весь учебный контент (все курсы), загруженный и проверенный.
 type Course struct {
+	Courses      []course
 	Units        []unit
 	Achievements []achievement // общие + по разделам
 }
@@ -163,6 +183,7 @@ func (c Course) lessonCount() int {
 func Load(dir string) (Course, error) {
 	var c Course
 	var meta struct {
+		Courses      []course      `json:"courses"`
 		Achievements []achievement `json:"achievements"`
 	}
 	if err := readJSON(filepath.Join(dir, "_course.json"), &meta); err != nil {
@@ -183,7 +204,10 @@ func Load(dir string) (Course, error) {
 		}
 		c.Units = append(c.Units, u)
 	}
-	c.Achievements = meta.Achievements
+	c.Courses, c.Achievements = meta.Courses, meta.Achievements
+	for i := range c.Courses {
+		c.Courses[i].order = i + 1
+	}
 	for _, u := range c.Units {
 		a := u.Achievement
 		a.RuleType = UnitRuleType // правило — «пройдены все модули раздела»; раздел задаёт файл
@@ -218,6 +242,37 @@ func (c Course) validate() error {
 	blank := func(s string) bool { return strings.TrimSpace(s) == "" }
 
 	modules, slugs, codes := map[int]bool{}, map[string]bool{}, map[string]bool{}
+	courseIdx := map[string]int{}
+	for i, k := range c.Courses {
+		if blank(k.Slug) || blank(k.Title) || blank(k.Description) || blank(k.CompletionAchievement) {
+			fail("курс %d: пустые slug/title/description/completion_achievement", i+1)
+		}
+		if _, dup := courseIdx[k.Slug]; dup {
+			fail("курс %q: повторный slug", k.Slug)
+		}
+		courseIdx[k.Slug] = i
+	}
+	if len(c.Courses) == 0 {
+		fail("нет ни одного курса в _course.json")
+	}
+	// Разделы курса идут подряд, курсы — в порядке _course.json, у каждого курса есть разделы.
+	prevCourse, seenCourses := -1, map[int]bool{}
+	for _, u := range c.Units {
+		ci, ok := courseIdx[u.Course]
+		switch {
+		case !ok:
+			fail("раздел %d: неизвестный курс %q", u.Unit, u.Course)
+		case ci < prevCourse || (ci != prevCourse && seenCourses[ci]):
+			fail("раздел %d: разделы курса %q должны идти подряд и в порядке курсов", u.Unit, u.Course)
+		default:
+			prevCourse, seenCourses[ci] = ci, true
+		}
+	}
+	for i, k := range c.Courses {
+		if !seenCourses[i] {
+			fail("курс %q: нет разделов", k.Slug)
+		}
+	}
 	for i, u := range c.Units {
 		if u.Unit != i+1 {
 			fail("раздел %q: номер %d, ожидался %d (нумерация по файлам подряд)", u.Slug, u.Unit, i+1)
@@ -288,6 +343,15 @@ func (c Course) validate() error {
 		}
 		codes[a.Code] = true
 	}
+	for _, k := range c.Courses {
+		ok := false
+		for _, a := range c.Achievements {
+			ok = ok || (a.Code == k.CompletionAchievement && a.RuleType == CourseRuleType)
+		}
+		if !ok {
+			fail("курс %q: нет достижения %q с rule_type %s", k.Slug, k.CompletionAchievement, CourseRuleType)
+		}
+	}
 	for _, text := range c.texts() {
 		lower := strings.ToLower(text)
 		for _, word := range forbiddenWords {
@@ -304,6 +368,7 @@ func (c Course) validate() error {
 
 func id(prefix string, n int) string { return fmt.Sprintf("%s-0000-4000-8000-%012d", prefix, n) }
 
+func courseID(k int) string       { return id("60000000", k) }
 func unitID(u int) string         { return id("40000000", u) }
 func moduleID(m int) string       { return id("10000000", m) }
 func questionID(m, q int) string  { return id("20000000", m*10+q) }
@@ -356,16 +421,32 @@ func renderSeed(c Course) []byte {
 	w("BEGIN;\n\n")
 	w("-- display_order уникален: сначала уводим текущие значения во временный диапазон,\n")
 	w("-- чтобы перестановка уроков не нарушила UNIQUE посреди upsert.\n")
+	w("UPDATE learning_courses SET display_order = display_order + 1000 WHERE display_order < 1000;\n")
 	w("UPDATE learning_units SET display_order = display_order + 1000 WHERE display_order < 1000;\n")
 	w("UPDATE learning_modules SET display_order = display_order + 1000 WHERE display_order < 1000;\n\n")
 
-	w("INSERT INTO learning_units (id, slug, title, description, display_order) VALUES\n")
+	w("-- Справочник достижений — до курсов: learning_courses ссылается на код достижения за курс.\n")
+	w("INSERT INTO achievement_definitions (code, title, description, rule_type) VALUES\n")
+	for i, a := range c.Achievements {
+		w("(%s, %s, %s, %s)%s\n", sqlString(a.Code), sqlString(a.Title), sqlString(a.Description), sqlString(a.RuleType), sep(i, len(c.Achievements)))
+	}
+	w("ON CONFLICT (code) DO UPDATE SET\n    title = EXCLUDED.title, description = EXCLUDED.description, rule_type = EXCLUDED.rule_type;\n\n")
+
+	w("INSERT INTO learning_courses (id, slug, title, description, display_order, completion_achievement_code) VALUES\n")
+	for i, k := range c.Courses {
+		w("(%s, %s, %s, %s, %d, %s)%s\n", sqlString(courseID(k.order)), sqlString(k.Slug), sqlString(k.Title),
+			sqlString(k.Description), k.order, sqlString(k.CompletionAchievement), sep(i, len(c.Courses)))
+	}
+	w("ON CONFLICT (id) DO UPDATE SET\n    slug = EXCLUDED.slug, title = EXCLUDED.title, description = EXCLUDED.description,\n")
+	w("    display_order = EXCLUDED.display_order, completion_achievement_code = EXCLUDED.completion_achievement_code;\n\n")
+
+	w("INSERT INTO learning_units (id, slug, title, description, display_order, course_id) VALUES\n")
 	for i, u := range c.Units {
-		w("(%s, %s, %s, %s, %d)%s\n", sqlString(unitID(u.Unit)), sqlString(u.Slug), sqlString(u.Title),
-			sqlString(u.Description), u.Unit, sep(i, len(c.Units)))
+		w("(%s, %s, %s, %s, %d, %s)%s\n", sqlString(unitID(u.Unit)), sqlString(u.Slug), sqlString(u.Title),
+			sqlString(u.Description), u.Unit, sqlString(courseID(c.courseOrder(u.Course))), sep(i, len(c.Units)))
 	}
 	w("ON CONFLICT (id) DO UPDATE SET\n    slug = EXCLUDED.slug, title = EXCLUDED.title,\n")
-	w("    description = EXCLUDED.description, display_order = EXCLUDED.display_order;\n\n")
+	w("    description = EXCLUDED.description, display_order = EXCLUDED.display_order, course_id = EXCLUDED.course_id;\n\n")
 
 	w("INSERT INTO learning_modules (id, slug, title, body, display_order, is_published, unit_id, summary, estimated_minutes) VALUES\n")
 	n, total := 0, c.lessonCount()
@@ -440,14 +521,18 @@ func renderSeed(c Course) []byte {
 	}
 	w("ON CONFLICT (id) DO UPDATE SET\n    question_id = EXCLUDED.question_id, label = EXCLUDED.label,\n")
 	w("    is_correct = EXCLUDED.is_correct, display_order = EXCLUDED.display_order;\n\n")
-
-	w("INSERT INTO achievement_definitions (code, title, description, rule_type) VALUES\n")
-	for i, a := range c.Achievements {
-		w("(%s, %s, %s, %s)%s\n", sqlString(a.Code), sqlString(a.Title), sqlString(a.Description), sqlString(a.RuleType), sep(i, len(c.Achievements)))
-	}
-	w("ON CONFLICT (code) DO UPDATE SET\n    title = EXCLUDED.title, description = EXCLUDED.description, rule_type = EXCLUDED.rule_type;\n\n")
 	w("COMMIT;\n")
 	return []byte(b.String())
+}
+
+// courseOrder — номер курса (display_order) по slug; 0, если курса нет (validate это не пропустит).
+func (c Course) courseOrder(slug string) int {
+	for _, k := range c.Courses {
+		if k.Slug == slug {
+			return k.order
+		}
+	}
+	return 0
 }
 
 func sep(i, n int) string {
@@ -462,6 +547,7 @@ type keyModule struct {
 	Slug         string            `json:"slug"`
 	DisplayOrder int               `json:"display_order"`
 	UnitID       string            `json:"unit_id"`
+	CourseID     string            `json:"course_id"`
 	Correct      map[string]string `json:"correct"`
 	Wrong        map[string]string `json:"wrong"`
 }
@@ -474,7 +560,7 @@ func renderAnswerKey(c Course) []byte {
 	for _, u := range c.Units {
 		for _, l := range u.Lessons {
 			km := keyModule{ModuleID: moduleID(l.Module), Slug: l.Slug, DisplayOrder: l.order, UnitID: unitID(u.Unit),
-				Correct: map[string]string{}, Wrong: map[string]string{}}
+				CourseID: courseID(c.courseOrder(u.Course)), Correct: map[string]string{}, Wrong: map[string]string{}}
 			for qi, q := range l.Questions {
 				km.Correct[questionID(l.Module, qi+1)] = optionID(l.Module, qi+1, q.Correct)
 				wrong := 1
@@ -519,6 +605,9 @@ func renderDart(c Course) []byte {
 // texts — все тексты курса, которые видит пользователь.
 func (c Course) texts() []string {
 	var out []string
+	for _, k := range c.Courses {
+		out = append(out, k.Title, k.Description)
+	}
 	for _, u := range c.Units {
 		out = append(out, u.Title, u.Description, u.Achievement.Title, u.Achievement.Description)
 		for _, l := range u.Lessons {

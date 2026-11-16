@@ -1,6 +1,19 @@
--- Проверки целостности учебного seed (курс E1). Любое нарушение -> ошибка и ненулевой код psql.
+-- Проверки целостности учебного seed (курсы E1, E5). Любое нарушение -> ошибка и ненулевой код psql.
 DO $$
 BEGIN
+    IF EXISTS (SELECT 1 FROM learning_units WHERE course_id IS NULL) THEN
+        RAISE EXCEPTION 'seed: learning unit without course';
+    END IF;
+
+    -- Курс проходится целиком: у каждого курса с уроками есть достижение COURSE_COMPLETED.
+    IF EXISTS (SELECT 1 FROM learning_courses c
+               WHERE EXISTS (SELECT 1 FROM learning_units u WHERE u.course_id = c.id)
+                 AND NOT EXISTS (SELECT 1 FROM achievement_definitions d
+                                 WHERE d.code = c.completion_achievement_code
+                                   AND d.rule_type = 'COURSE_COMPLETED')) THEN
+        RAISE EXCEPTION 'seed: course without COURSE_COMPLETED achievement';
+    END IF;
+
     IF (SELECT count(*) FROM learning_units) < 5 THEN
         RAISE EXCEPTION 'seed: less than 5 learning units';
     END IF;

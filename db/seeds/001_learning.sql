@@ -7,18 +7,39 @@ BEGIN;
 
 -- display_order уникален: сначала уводим текущие значения во временный диапазон,
 -- чтобы перестановка уроков не нарушила UNIQUE посреди upsert.
+UPDATE learning_courses SET display_order = display_order + 1000 WHERE display_order < 1000;
 UPDATE learning_units SET display_order = display_order + 1000 WHERE display_order < 1000;
 UPDATE learning_modules SET display_order = display_order + 1000 WHERE display_order < 1000;
 
-INSERT INTO learning_units (id, slug, title, description, display_order) VALUES
-('40000000-0000-4000-8000-000000000001', 'money-basics', 'Деньги под контролем', 'Учёт доходов и расходов, личный бюджет, финансовая подушка и цели, которых реально достичь.', 1),
-('40000000-0000-4000-8000-000000000002', 'bank-interest-inflation', 'Банк, проценты и инфляция', 'Как работают проценты, почему деньги дешевеют и чем вклад отличается от накопительного счёта.', 2),
-('40000000-0000-4000-8000-000000000003', 'credit-without-traps', 'Кредиты без ловушек', 'Как устроен кредит, сколько он стоит на самом деле, как пользоваться кредитной картой и не утонуть в долгах.', 3),
-('40000000-0000-4000-8000-000000000004', 'investing-basics', 'Основы инвестирования', 'Регулярные взносы, риск и доходность, облигации, акции и фонды, диверсификация и горизонт.', 4),
-('40000000-0000-4000-8000-000000000005', 'protection-and-taxes', 'Защита и налоги', 'Как распознать мошенников, как облагаются доходы от вкладов и инвестиций и зачем нужна страховка.', 5)
+-- Справочник достижений — до курсов: learning_courses ссылается на код достижения за курс.
+INSERT INTO achievement_definitions (code, title, description, rule_type) VALUES
+('FIRST_LESSON_PASSED', 'Первый урок пройден', 'Успешно пройден тест первого учебного модуля.', 'LESSONS_PASSED_COUNT'),
+('THREE_LESSONS_PASSED', 'Три урока пройдены', 'Успешно пройдены тесты трёх разных учебных модулей.', 'LESSONS_PASSED_COUNT'),
+('HALF_COURSE', 'Половина пути', 'Пройдены тесты девяти разных уроков.', 'LESSONS_PASSED_COUNT'),
+('COURSE_COMPLETED', 'Курс пройден', 'Успешно пройдены все уроки курса финансовой грамотности.', 'COURSE_COMPLETED'),
+('UNIT_COMPLETED_MONEY_BASICS', 'Деньги под контролем', 'Пройдены все уроки раздела «Деньги под контролем».', 'UNIT_COMPLETED'),
+('UNIT_COMPLETED_BANK_INTEREST_INFLATION', 'Знаток процентов', 'Пройдены все уроки раздела «Банк, проценты и инфляция».', 'UNIT_COMPLETED'),
+('UNIT_COMPLETED_CREDIT_WITHOUT_TRAPS', 'Без долговых ловушек', 'Пройдены все уроки раздела «Кредиты без ловушек».', 'UNIT_COMPLETED'),
+('UNIT_COMPLETED_INVESTING_BASICS', 'Начинающий инвестор', 'Пройдены все уроки раздела «Основы инвестирования».', 'UNIT_COMPLETED'),
+('UNIT_COMPLETED_PROTECTION_AND_TAXES', 'Финансовый щит', 'Пройдены все уроки раздела «Защита и налоги».', 'UNIT_COMPLETED')
+ON CONFLICT (code) DO UPDATE SET
+    title = EXCLUDED.title, description = EXCLUDED.description, rule_type = EXCLUDED.rule_type;
+
+INSERT INTO learning_courses (id, slug, title, description, display_order, completion_achievement_code) VALUES
+('60000000-0000-4000-8000-000000000001', 'financial-literacy', 'Финансовая грамотность', 'Бюджет, подушка безопасности, проценты и инфляция, кредиты, основы инвестирования, защита от мошенников и налоги.', 1, 'COURSE_COMPLETED')
+ON CONFLICT (id) DO UPDATE SET
+    slug = EXCLUDED.slug, title = EXCLUDED.title, description = EXCLUDED.description,
+    display_order = EXCLUDED.display_order, completion_achievement_code = EXCLUDED.completion_achievement_code;
+
+INSERT INTO learning_units (id, slug, title, description, display_order, course_id) VALUES
+('40000000-0000-4000-8000-000000000001', 'money-basics', 'Деньги под контролем', 'Учёт доходов и расходов, личный бюджет, финансовая подушка и цели, которых реально достичь.', 1, '60000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000002', 'bank-interest-inflation', 'Банк, проценты и инфляция', 'Как работают проценты, почему деньги дешевеют и чем вклад отличается от накопительного счёта.', 2, '60000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000003', 'credit-without-traps', 'Кредиты без ловушек', 'Как устроен кредит, сколько он стоит на самом деле, как пользоваться кредитной картой и не утонуть в долгах.', 3, '60000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000004', 'investing-basics', 'Основы инвестирования', 'Регулярные взносы, риск и доходность, облигации, акции и фонды, диверсификация и горизонт.', 4, '60000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000005', 'protection-and-taxes', 'Защита и налоги', 'Как распознать мошенников, как облагаются доходы от вкладов и инвестиций и зачем нужна страховка.', 5, '60000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO UPDATE SET
     slug = EXCLUDED.slug, title = EXCLUDED.title,
-    description = EXCLUDED.description, display_order = EXCLUDED.display_order;
+    description = EXCLUDED.description, display_order = EXCLUDED.display_order, course_id = EXCLUDED.course_id;
 
 INSERT INTO learning_modules (id, slug, title, body, display_order, is_published, unit_id, summary, estimated_minutes) VALUES
 ('10000000-0000-4000-8000-000000000004', 'income-and-expenses', 'Доходы и расходы',
@@ -538,18 +559,5 @@ INSERT INTO quiz_options (id, question_id, label, is_correct, display_order) VAL
 ON CONFLICT (id) DO UPDATE SET
     question_id = EXCLUDED.question_id, label = EXCLUDED.label,
     is_correct = EXCLUDED.is_correct, display_order = EXCLUDED.display_order;
-
-INSERT INTO achievement_definitions (code, title, description, rule_type) VALUES
-('FIRST_LESSON_PASSED', 'Первый урок пройден', 'Успешно пройден тест первого учебного модуля.', 'LESSONS_PASSED_COUNT'),
-('THREE_LESSONS_PASSED', 'Три урока пройдены', 'Успешно пройдены тесты трёх разных учебных модулей.', 'LESSONS_PASSED_COUNT'),
-('HALF_COURSE', 'Половина пути', 'Пройдены тесты девяти разных уроков курса.', 'LESSONS_PASSED_COUNT'),
-('COURSE_COMPLETED', 'Курс пройден', 'Успешно пройдены все уроки курса финансовой грамотности.', 'COURSE_COMPLETED'),
-('UNIT_COMPLETED_MONEY_BASICS', 'Деньги под контролем', 'Пройдены все уроки раздела «Деньги под контролем».', 'UNIT_COMPLETED'),
-('UNIT_COMPLETED_BANK_INTEREST_INFLATION', 'Знаток процентов', 'Пройдены все уроки раздела «Банк, проценты и инфляция».', 'UNIT_COMPLETED'),
-('UNIT_COMPLETED_CREDIT_WITHOUT_TRAPS', 'Без долговых ловушек', 'Пройдены все уроки раздела «Кредиты без ловушек».', 'UNIT_COMPLETED'),
-('UNIT_COMPLETED_INVESTING_BASICS', 'Начинающий инвестор', 'Пройдены все уроки раздела «Основы инвестирования».', 'UNIT_COMPLETED'),
-('UNIT_COMPLETED_PROTECTION_AND_TAXES', 'Финансовый щит', 'Пройдены все уроки раздела «Защита и налоги».', 'UNIT_COMPLETED')
-ON CONFLICT (code) DO UPDATE SET
-    title = EXCLUDED.title, description = EXCLUDED.description, rule_type = EXCLUDED.rule_type;
 
 COMMIT;

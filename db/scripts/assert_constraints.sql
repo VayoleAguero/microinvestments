@@ -50,7 +50,13 @@ INSERT INTO _constraint_cases VALUES
 ('module estimated minutes 0',       $q$UPDATE learning_modules SET estimated_minutes = 0 WHERE id = '10000000-0000-4000-8000-000000000001'$q$),
 ('card unknown kind',                $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 900, 'video', 't', 'b')$q$),
 ('card blank body',                  $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 901, 'text', 't', ' ')$q$),
-('card duplicate order',             $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'text', 't', 'b'), (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'tip', 't', 'b')$q$);
+('card duplicate order',             $q$INSERT INTO lesson_cards (id, module_id, display_order, kind, title, body) VALUES (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'text', 't', 'b'), (gen_random_uuid(), '10000000-0000-4000-8000-000000000001', 902, 'tip', 't', 'b')$q$),
+-- E5: курсы
+('course blank title',               $q$INSERT INTO learning_courses (id, slug, title, display_order) VALUES (gen_random_uuid(), 'assert-course', ' ', 900)$q$),
+('course display order 0',           $q$INSERT INTO learning_courses (id, slug, title, display_order) VALUES (gen_random_uuid(), 'assert-course', 't', 0)$q$),
+('course unknown achievement',       $q$INSERT INTO learning_courses (id, slug, title, display_order, completion_achievement_code) VALUES (gen_random_uuid(), 'assert-course', 't', 900, 'XP_FOR_DEPOSITS')$q$),
+('course duplicate slug',            $q$INSERT INTO learning_courses (id, slug, title, display_order) SELECT gen_random_uuid(), slug, 't', 900 FROM learning_courses LIMIT 1$q$),
+('unit with unknown course',         $q$UPDATE learning_units SET course_id = gen_random_uuid() WHERE id = '40000000-0000-4000-8000-000000000001'$q$);
 
 DO $$
 DECLARE
