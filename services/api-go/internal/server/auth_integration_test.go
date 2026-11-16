@@ -152,7 +152,7 @@ func TestMe(t *testing.T) {
 		t.Fatalf("me: %d %s", resp.Status, resp.Body)
 	}
 	body := resp.JSON(t)
-	if body["email"] != email || body["id"] == "" || body["created_at"] == "" || body["time_zone"] != "Europe/Moscow" || len(body) != 4 {
+	if body["email"] != email || body["id"] == "" || body["created_at"] == "" || len(body) != 3 {
 		t.Fatalf("unexpected /me: %s", resp.Body)
 	}
 	if strings.Contains(string(resp.Body), "password") || strings.Contains(string(resp.Body), "argon2") {

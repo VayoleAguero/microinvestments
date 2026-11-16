@@ -13,7 +13,6 @@ import (
 	"microinvest/api/internal/learning"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
-	"microinvest/api/internal/streak"
 	"microinvest/api/internal/transactions"
 	"microinvest/api/internal/users"
 )
@@ -30,7 +29,6 @@ type Deps struct {
 	Transactions *transactions.Handler
 	Projections  *projections.Handler
 	Learning     *learning.Handler
-	Streak       *streak.Handler
 	Achievements *achievements.Handler
 }
 
@@ -55,7 +53,6 @@ func NewHandler(d Deps) http.Handler {
 	}
 	if d.Users != nil && private != nil {
 		private("GET /api/v1/me", d.Users.Me)
-		private("PATCH /api/v1/me", d.Users.Patch)
 	}
 	if d.Goals != nil && private != nil {
 		private("POST /api/v1/goals", d.Goals.Create)
@@ -79,7 +76,6 @@ func NewHandler(d Deps) http.Handler {
 		private("GET /api/v1/learning/modules/{id}", d.Learning.GetModule)
 		private("POST /api/v1/learning/modules/{id}/attempts", d.Learning.CreateAttempt)
 		private("GET /api/v1/learning/course", d.Learning.Course)
-		private("GET /api/v1/learning/streak", d.Streak.Get)
 		private("GET /api/v1/learning/progress", d.Learning.Progress)
 	}
 	if d.Achievements != nil && private != nil {

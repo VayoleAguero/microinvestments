@@ -35,17 +35,6 @@ var rules = []struct {
 	{HalfCourse, 9},
 }
 
-// streakRules — порог текущей серии дней обучения (E2). Серия считается в той же транзакции
-// попытки (internal/streak), поэтому награда — тоже только за обучение.
-var streakRules = []struct {
-	code    string
-	minimum int
-}{
-	{"STREAK_3", 3},
-	{"STREAK_7", 7},
-	{"STREAK_30", 30},
-}
-
 // UnitCode — код достижения за раздел: UNIT_COMPLETED_ + slug в верхнем регистре, «-» → «_»
 // (то же правило в cmd/coursegen и db/scripts/assert_seed.sql).
 func UnitCode(slug string) string {
@@ -71,20 +60,15 @@ func NewService(db *sql.DB) *Service { return &Service{db: db} }
 var _ learning.Awarder = (*Service)(nil)
 
 // AwardForLessons выдаёт ещё не полученные достижения за обучение: по числу пройденных
-// модулей, за полностью пройденные разделы, за весь курс и за серию дней подряд. Вызывается внутри транзакции
+// модулей, за полностью пройденные разделы и за весь курс. Вызывается внутри транзакции
 // попытки после блокировки строки пользователя, поэтому подсчёт видит все предыдущие сдачи
 // этого пользователя (в том числе параллельные сдачи последних уроков раздела).
 // INSERT … ON CONFLICT DO NOTHING RETURNING возвращает только новые записи — это и есть
 // new_achievements; порядок — по code, как у BySourceAttempt при повторе.
-func (s *Service) AwardForLessons(ctx context.Context, tx *sql.Tx, userID, attemptID uuid.UUID, currentStreak int) ([]learning.Award, error) {
+func (s *Service) AwardForLessons(ctx context.Context, tx *sql.Tx, userID, attemptID uuid.UUID) ([]learning.Award, error) {
 	codes, err := eligible(ctx, tx, userID)
 	if err != nil {
 		return nil, err
-	}
-	for _, rule := range streakRules {
-		if currentStreak >= rule.minimum {
-			codes = append(codes, rule.code)
-		}
 	}
 	out := []learning.Award{}
 	for _, code := range codes {

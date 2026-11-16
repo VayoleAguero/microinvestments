@@ -17,7 +17,6 @@ import (
 	"microinvest/api/internal/learning"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
-	"microinvest/api/internal/streak"
 	"microinvest/api/internal/transactions"
 	"microinvest/api/internal/users"
 )
@@ -114,7 +113,6 @@ func TestOpenAPIOperationsAreServed(t *testing.T) {
 		Transactions: &transactions.Handler{},
 		Projections:  &projections.Handler{},
 		Learning:     &learning.Handler{},
-		Streak:       &streak.Handler{},
 		Achievements: &achievements.Handler{},
 	})
 	const id = "00000000-0000-4000-8000-000000000001"
@@ -135,6 +133,28 @@ func TestOpenAPIOperationsAreServed(t *testing.T) {
 			t.Errorf("%s без токена → %d, ожидался 401", op, rec.Code)
 		case public && rec.Code == http.StatusNotFound:
 			t.Errorf("%s → 404", op)
+		}
+	}
+}
+
+// E4 (ADR-002): серия дней удалена — её маршрутов нет ни в контракте, ни в роутере.
+func TestStreakRoutesRemoved(t *testing.T) {
+	h := NewHandler(Deps{
+		Tokens:   &auth.TokenIssuer{},
+		Users:    &users.Handler{},
+		Learning: &learning.Handler{},
+	})
+	for _, op := range []string{"GET /api/v1/learning/streak", "PATCH /api/v1/me"} {
+		method, path, _ := strings.Cut(op, " ")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader("{}")))
+		if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s → %d, ожидался 404/405", op, rec.Code)
+		}
+	}
+	for _, op := range openAPIOperations(t) {
+		if strings.Contains(op, "streak") || op == "PATCH /api/v1/me" {
+			t.Errorf("операция серии осталась в контракте: %s", op)
 		}
 	}
 }

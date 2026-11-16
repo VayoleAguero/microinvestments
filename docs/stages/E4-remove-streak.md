@@ -31,12 +31,10 @@
 
 | # | Сообщение | Содержимое |
 |---|---|---|
-| 1 | `E4.1: ADR-002 и миграция удаления серии` | ADR, `000004_*`, `_course.json` без `STREAK_*`, seed, `assert_*` |
-| 2 | `E4.2: контракт без серии и PATCH /me` | `openapi.yaml`, examples, contract-тест |
-| 3 | `E4.3: Go без серии и часового пояса` | удалить `internal/streak`, правки `learning`, `achievements`, `users`, `repository`, `server`, тесты |
-| 4 | `E4.4: Flutter без серии` | удалить `features/streak`, виджеты, профиль, главную, тесты, integration test, `flutter_timezone` |
-| 5 | `E4.5: e2e и документация` | `tests/e2e`, README, ARCHITECTURE, SECURITY, DESIGN, diagram-specs |
-| 6 | `E4: отчёт этапа` + тег `e4-done` | STATUS, TEST_REPORT |
+| 1 | `E4.1: ADR-002, миграция, контракт и Go без серии` | ADR, `000004_*`, `_course.json` без `STREAK_*`, seed, `assert_*`, `openapi.yaml`, examples, удалить `internal/streak`, правки `learning`, `achievements`, `users`, `repository`, `server`, тесты, `tests/e2e`. Одним коммитом: миграция без Go-изменений ломает integration-тесты (§0.2 п.3 — каждый коммит рабочий) |
+| 2 | `E4.2: Flutter без серии` | удалить `features/streak`, виджеты, профиль, главную, тесты, integration test, `flutter_timezone` |
+| 3 | `E4.3: документация без серии` | README, ARCHITECTURE, SECURITY, DESIGN, diagram-specs |
+| 4 | `E4: отчёт этапа` + тег `e4-done` | STATUS, TEST_REPORT |
 
 ## Definition of Done
 

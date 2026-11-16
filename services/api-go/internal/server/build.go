@@ -15,7 +15,6 @@ import (
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
 	"microinvest/api/internal/repository"
-	"microinvest/api/internal/streak"
 	"microinvest/api/internal/transactions"
 	"microinvest/api/internal/users"
 )
@@ -39,10 +38,6 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 
 	userRepo := repository.NewUsers(db)
 	goalRepo := goals.NewRepository(db)
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
-	}
 	learningRepo := learning.NewRepository(db)
 	awarder := achievements.NewService(db)
 	// Расчётный сервис используется только маршрутом прогнозов (§8.4).
@@ -52,14 +47,13 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Health: &health.Handler{DB: db, Calculation: calc.Healthy},
 		Tokens: tokens,
 		Auth:   auth.NewHandler(auth.NewService(userRepo, hasher, tokens, perKey, perIP)),
-		Users:  users.NewHandler(userRepo, now),
+		Users:  users.NewHandler(userRepo),
 		Goals:  goals.NewHandler(goals.NewService(goalRepo)),
 
 		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),
 		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
 		Projections:  projections.NewHandler(projections.NewService(calc, goalRepo)),
-		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, streak.Tracker{}, cfg.PassPercent, now)),
-		Streak:       streak.NewHandler(streak.NewService(db, now)),
+		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, cfg.PassPercent)),
 		Achievements: achievements.NewHandler(awarder),
 	}, nil
 }

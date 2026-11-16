@@ -48,8 +48,6 @@ func statusAndCode(k apperr.Kind) (int, string) {
 		return http.StatusUnprocessableEntity, "OUT_OF_RANGE"
 	case apperr.KindCalculationUnavailable:
 		return http.StatusServiceUnavailable, "CALCULATION_UNAVAILABLE"
-	case apperr.KindTimeZoneChangeLimit:
-		return http.StatusTooManyRequests, "TIME_ZONE_CHANGE_LIMIT"
 	case apperr.KindModuleLocked:
 		return http.StatusConflict, "MODULE_LOCKED"
 	case apperr.KindBadGateway:
@@ -74,7 +72,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	if ae.Kind == apperr.KindUnauthenticated {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="microinvest"`)
 	}
-	if (ae.Kind == apperr.KindRateLimited || ae.Kind == apperr.KindTimeZoneChangeLimit) && ae.RetryAfterSeconds > 0 {
+	if ae.Kind == apperr.KindRateLimited && ae.RetryAfterSeconds > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(ae.RetryAfterSeconds))
 	}
 	body := errorBody{Error: errorPayload{
