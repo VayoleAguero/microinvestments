@@ -314,3 +314,23 @@
 | `make test-go` и gofmt/vet на HEAD P10 | 0 | 21 s | 12 ok |
 
 Не выполнялось: репетиция демонстрации **человеком** по таймеру на чистой БД. Удалить том демо-стенда можно только с явного подтверждения владельца (`make destroy-volumes CONFIRM=yes`). Автоматизированные части прошли: шаги 3–14 (`make acceptance`, 16 s) и UI-сценарий на эмуляторе (01:21, E3).
+
+## E4 — отказ от серии дней (2026-11-16)
+
+Окружение: та же машина (Windows 11, 7,8 ГБ RAM). Go на хосте заблокирован Smart App Control целиком (`go.exe`: «An Application Control policy has blocked this file», R-02). Поэтому все Go-проверки выполнялись в контейнере `golang:1.27.4`.
+
+| Команда | Код | Результат |
+|---|---|---|
+| `migrate up 3` → данные E2 (пользователь с `Asia/Vladivostok`, попытка, день активности, `STREAK_3` + `FIRST_LESSON_PASSED`) → `migrate up` | 0 | users 1, attempts 1, достижения `FIRST_LESSON_PASSED`; `STREAK_DAYS` 0, колонок `time_zone*` 0, таблицы дней 0 |
+| `migrate down 1` → `up`; seed ×2; `assert_seed.sql`; `assert_constraints.sql` | 0 | `assert_seed: OK`, 29 случаев отклонены |
+| `go run ./cmd/coursegen` + `go test ./cmd/coursegen` | 0 | 5 разделов, 17 уроков, без `STREAK_*` |
+| `make lint-contracts` / `make test-contract` | 0 / 0 | OpenAPI валиден; примеры соответствуют схемам |
+| `make lint` | 0 | gofmt/vet (+integration), cargo fmt/clippy, dart format (82 файла), flutter analyze |
+| `make test-go` / `make test-rust` / `flutter test` | 0 / 0 / 0 | Go 11 ok, Rust 35, Flutter 178 |
+| `make test-integration` | 0 | 13 пакетов ok, `-race` |
+| `make test-e2e-docker` | 0 | 18 PASS (было 19: удалён `streak_test.go`) |
+| `make smoke` | 2 → 0 | первый запуск: `/readyz` 503 — стенд ещё перезапускался после fault-injection e2e; повтор → `SMOKE OK` |
+| `make acceptance` | 0 | `ACCEPTANCE OK (шаги 3–14)` за 28 s |
+| `TestStreakRoutesRemoved` | 0 | `GET /learning/streak`, `PATCH /me` → 404; в OpenAPI операций серии нет |
+
+Не запускалось: integration test на эмуляторе — выполняется в E7.
