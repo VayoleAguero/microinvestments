@@ -38,7 +38,7 @@ req 200 POST /api/v1/projections '{"initial_amount":"1500.00","periodic_contribu
 check "прогноз: 13 точек, внесено 19500.00" '(.points | length) == 13 and .total_contributed == "19500.00"'
 
 req 200 GET /api/v1/learning/course
-check "курс: 5 разделов, 17 уроков" '(.units | length) == 5 and .total_modules == 17'
+check "курс по умолчанию: 5 разделов, 17 уроков" '(.units | length) == 5 and .total_modules == 17 and .slug == "financial-literacy"'
 req 200 GET "/api/v1/learning/modules/$M1"
 check "правильные ответы и пояснения не раскрываются" '[.. | objects | (has("is_correct") or has("explanation"))] | any | not'
 

@@ -217,7 +217,7 @@ void main() {
     // 8. Достижения: получены 2 из 12 (4 за уроки и курс, 3 за серии, 5 за разделы).
     await go('/achievements');
     await waitFor(find.byKey(const Key('achievements-count')));
-    expect(find.text('Получено 2 из 9'), findsOneWidget);
+    expect(find.text('Получено 2 из 14'), findsOneWidget);
     await shot('12_achievements');
 
     debugPrint('[flow] 9 dashboard');

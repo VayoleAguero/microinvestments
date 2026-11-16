@@ -16,7 +16,8 @@ const (
 	// courseModules, courseUnits — первый курс «Финансовая грамотность»; allModules — все курсы (E5).
 	courseModules = 17
 	courseUnits   = 5
-	allModules    = 17
+	allModules    = 33
+	allUnits      = 9
 )
 
 type qa struct{ question, correct, wrong string }

@@ -1,11 +1,13 @@
 {
   "courses": [
-    {"slug": "financial-literacy", "title": "Финансовая грамотность", "description": "Бюджет, подушка безопасности, проценты и инфляция, кредиты, основы инвестирования, защита от мошенников и налоги.", "completion_achievement": "COURSE_COMPLETED"}
+    {"slug": "financial-literacy", "title": "Финансовая грамотность", "description": "Бюджет, подушка безопасности, проценты и инфляция, кредиты, основы инвестирования, защита от мошенников и налоги.", "completion_achievement": "COURSE_COMPLETED"},
+    {"slug": "investing-masters", "title": "Инвестирование: уроки великих инвесторов", "description": "Как думают и принимают решения Грэм, Баффет, Мангер, Фишер, Линч, Богл, Маркс и Темплтон: принципы и поведение, а не выбор бумаг.", "completion_achievement": "COURSE_COMPLETED_INVESTING_MASTERS"}
   ],
   "achievements": [
     {"code": "FIRST_LESSON_PASSED", "title": "Первый урок пройден", "description": "Успешно пройден тест первого учебного модуля.", "rule_type": "LESSONS_PASSED_COUNT", "threshold": 1},
     {"code": "THREE_LESSONS_PASSED", "title": "Три урока пройдены", "description": "Успешно пройдены тесты трёх разных учебных модулей.", "rule_type": "LESSONS_PASSED_COUNT", "threshold": 3},
     {"code": "HALF_COURSE", "title": "Половина пути", "description": "Пройдены тесты девяти разных уроков.", "rule_type": "LESSONS_PASSED_COUNT", "threshold": 9},
-    {"code": "COURSE_COMPLETED", "title": "Курс пройден", "description": "Успешно пройдены все уроки курса финансовой грамотности.", "rule_type": "COURSE_COMPLETED", "threshold": 0}
+    {"code": "COURSE_COMPLETED", "title": "Курс пройден", "description": "Успешно пройдены все уроки курса финансовой грамотности.", "rule_type": "COURSE_COMPLETED", "threshold": 0},
+    {"code": "COURSE_COMPLETED_INVESTING_MASTERS", "title": "Уроки великих инвесторов", "description": "Пройдены все уроки курса «Инвестирование: уроки великих инвесторов».", "rule_type": "COURSE_COMPLETED", "threshold": 0}
   ]
 }

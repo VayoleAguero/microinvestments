@@ -14,12 +14,16 @@ BEGIN
         RAISE EXCEPTION 'seed: course without COURSE_COMPLETED achievement';
     END IF;
 
-    IF (SELECT count(*) FROM learning_units) < 5 THEN
-        RAISE EXCEPTION 'seed: less than 5 learning units';
+    IF (SELECT count(*) FROM learning_courses) < 2 THEN
+        RAISE EXCEPTION 'seed: less than 2 learning courses';
     END IF;
 
-    IF (SELECT count(*) FROM learning_modules WHERE is_published) < 17 THEN
-        RAISE EXCEPTION 'seed: less than 17 published learning modules';
+    IF (SELECT count(*) FROM learning_units) < 9 THEN
+        RAISE EXCEPTION 'seed: less than 9 learning units';
+    END IF;
+
+    IF (SELECT count(*) FROM learning_modules WHERE is_published) < 33 THEN
+        RAISE EXCEPTION 'seed: less than 33 published learning modules';
     END IF;
 
     IF EXISTS (SELECT 1 FROM learning_modules WHERE is_published AND unit_id IS NULL) THEN
@@ -63,7 +67,8 @@ BEGIN
     END IF;
 
     IF (SELECT count(*) FROM achievement_definitions
-        WHERE code IN ('FIRST_LESSON_PASSED', 'THREE_LESSONS_PASSED', 'HALF_COURSE', 'COURSE_COMPLETED')) <> 4 THEN
+        WHERE code IN ('FIRST_LESSON_PASSED', 'THREE_LESSONS_PASSED', 'HALF_COURSE', 'COURSE_COMPLETED',
+                       'COURSE_COMPLETED_INVESTING_MASTERS')) <> 5 THEN
         RAISE EXCEPTION 'seed: required achievement definitions are missing';
     END IF;
 

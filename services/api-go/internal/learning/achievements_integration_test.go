@@ -70,21 +70,21 @@ func TestAchievementsAndProgressThroughCourse(t *testing.T) {
 	wantProgress := func(passed, passedUnits int) {
 		t.Helper()
 		p := progress(t, s, token)
-		if len(p) != 5 || p["total_modules"] != float64(courseModules) || p["passed_modules"] != float64(passed) ||
-			p["progress_percent"] != float64(passed*100/courseModules) ||
-			p["total_units"] != float64(courseUnits) || p["passed_units"] != float64(passedUnits) {
+		if len(p) != 5 || p["total_modules"] != float64(allModules) || p["passed_modules"] != float64(passed) ||
+			p["progress_percent"] != float64(passed*100/allModules) ||
+			p["total_units"] != float64(allUnits) || p["passed_units"] != float64(passedUnits) {
 			t.Fatalf("progress = %v, want %d modules, %d units", p, passed, passedUnits)
 		}
 	}
 	wantProgress(0, 0)
 
-	// Справочник нового пользователя: 4 общих + 5 за разделы, все заблокированы.
+	// Справочник нового пользователя: 3 за число уроков + 2 за курсы + по одному за раздел, все заблокированы.
 	list := s.Do(t, http.MethodGet, achievementsPath, token, nil)
 	if list.Status != http.StatusOK {
 		t.Fatalf("%d %s", list.Status, list.Body)
 	}
 	items := list.JSON(t)["items"].([]any)
-	if len(items) != 4+courseUnits {
+	if len(items) != 5+allUnits {
 		t.Fatalf("achievements: %s", list.Body)
 	}
 	for i, it := range items {
@@ -170,15 +170,67 @@ func TestAchievementsAndProgressThroughCourse(t *testing.T) {
 	if string(a1.Body) != string(a2.Body) {
 		t.Fatal("achievements list unstable")
 	}
+	// Открыты ровно достижения первого курса; награды курса инвестирования (E5) ещё закрыты.
 	for _, it := range a1.JSON(t)["items"].([]any) {
-		if a := it.(map[string]any); a["unlocked"] != true || a["earned_at"] == nil {
-			t.Fatalf("not unlocked: %v", a)
+		a := it.(map[string]any)
+		_, earned := sources[a["code"].(string)]
+		if a["unlocked"] != earned || (a["earned_at"] != nil) != earned {
+			t.Fatalf("achievement %v: unlocked=%v, want %v", a["code"], a["unlocked"], earned)
 		}
+	}
+	if len(sources) != 4+courseUnits {
+		t.Fatalf("earned %d achievements, want %d", len(sources), 4+courseUnits)
 	}
 	if r := s.Do(t, http.MethodGet, achievementsPath, "", nil); r.Status != http.StatusUnauthorized {
 		t.Fatalf("no token: %d", r.Status)
 	}
 	if r := s.Do(t, http.MethodGet, progressPath, "", nil); r.Status != http.StatusUnauthorized {
 		t.Fatalf("no token: %d", r.Status)
+	}
+}
+
+// E5: у курса инвестирования своя цепочка открытия — его можно пройти целиком, не начиная
+// первый курс; за него выдаются достижения разделов и COURSE_COMPLETED_INVESTING_MASTERS,
+// а COURSE_COMPLETED первого курса — нет.
+func TestInvestingCourseIndependentChain(t *testing.T) {
+	s := testutil.NewTestServer(t)
+	_, token := testutil.MustRegister(t, s)
+	var inv []courseModule
+	all := allCourseModules(t, s)
+	for _, m := range all {
+		if m.courseID != all[0].courseID {
+			inv = append(inv, m)
+		}
+	}
+	if len(inv) != allModules-courseModules || !inv[0].firstInCourse {
+		t.Fatalf("investing course: %d modules", len(inv))
+	}
+	// Второй урок закрыт, пока не пройден первый урок этого курса.
+	r := submit(t, s, token, inv[1].id, newKey(), answers(keyOf(t, s, inv[1].id), 5))
+	if code, _ := r.ErrorCode(t); r.Status != http.StatusConflict || code != "MODULE_LOCKED" {
+		t.Fatalf("locked second lesson: %d %s", r.Status, r.Body)
+	}
+	var got []string
+	for i, m := range inv {
+		resp := passModules(t, s, token, []string{m.id})[0]
+		got = append(got, codesOf(t, resp)...)
+		if i == len(inv)-1 && !sameCodes(codesOf(t, resp), "COURSE_COMPLETED_INVESTING_MASTERS", "UNIT_COMPLETED_"+upperSnake(m.unitSlug)) {
+			t.Fatalf("last lesson: %s", resp.Body)
+		}
+	}
+	for _, code := range got {
+		if code == CourseCompleted {
+			t.Fatalf("COURSE_COMPLETED выдан за другой курс: %v", got)
+		}
+	}
+	// Первый курс не затронут: его первый урок открыт, второй — закрыт.
+	first := course(t, s)
+	statuses := map[string]string{}
+	for _, it := range s.Do(t, http.MethodGet, modulesPath+"?limit=100", token, nil).JSON(t)["items"].([]any) {
+		m := it.(map[string]any)
+		statuses[m["id"].(string)] = m["status"].(string)
+	}
+	if statuses[first[0].id] != "not_started" || statuses[first[1].id] != "locked" {
+		t.Fatalf("first course statuses: %s, %s", statuses[first[0].id], statuses[first[1].id])
 	}
 }

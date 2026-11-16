@@ -33,8 +33,15 @@ func TestCourseShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Units) != 5 || c.lessonCount() != 17 {
-		t.Fatalf("разделов %d, уроков %d; ожидалось 5 и 17", len(c.Units), c.lessonCount())
+	if len(c.Courses) != 2 || len(c.Units) != 9 || c.lessonCount() != 33 {
+		t.Fatalf("курсов %d, разделов %d, уроков %d; ожидалось 2, 9 и 33", len(c.Courses), len(c.Units), c.lessonCount())
+	}
+	perCourse := map[string]int{}
+	for _, u := range c.Units {
+		perCourse[u.Course] += len(u.Lessons)
+	}
+	if perCourse["financial-literacy"] != 17 || perCourse["investing-masters"] != 16 {
+		t.Fatalf("уроков по курсам: %v", perCourse)
 	}
 	// Модули первой версии seed сохраняют идентификаторы и тексты первых трёх вопросов.
 	legacy := map[int]string{1: "regular-contributions", 2: "risk-and-return", 3: "diversification-and-horizon"}

@@ -75,13 +75,13 @@ step "9: 1-й учебный модуль — первое достижение"
 req 201 POST "/api/v1/learning/modules/${M[0]}/attempts" "${ANS[0]}" "$(uuid)"
 check "PASS 5/5 и FIRST_LESSON_PASSED" '.passed == true and .score == 5 and (.results | length) == 5 and ([.new_achievements[].code] == ["FIRST_LESSON_PASSED"])'
 
-step "10: ещё 2 урока по порядку — 3 из 17 и второе достижение"
+step "10: ещё 2 урока по порядку — 3 из 33 и второе достижение"
 req 201 POST "/api/v1/learning/modules/${M[1]}/attempts" "${ANS[1]}" "$(uuid)"
 check "урок 2 пройден" '.passed == true'
 req 201 POST "/api/v1/learning/modules/${M[2]}/attempts" "${ANS[2]}" "$(uuid)"
 check "урок 3 пройден и THREE_LESSONS_PASSED" '.passed == true and ([.new_achievements[].code] == ["THREE_LESSONS_PASSED"])'
 req 200 GET /api/v1/learning/progress
-check "прогресс 3 из 17" '.passed_modules == 3 and .total_modules == 17 and .total_units == 5'
+check "прогресс 3 из 33" '.passed_modules == 3 and .total_modules == 33 and .total_units == 9'
 
 step "11: выход и повторный вход — состояние сохранено"
 TOKEN=""
@@ -118,7 +118,7 @@ wait_ready up
 req 200 GET "/api/v1/portfolios/$PORTFOLIO"
 check "после перезапуска Go сумма 1600.00" '.total_contributed == "1600.00"'
 req 200 GET /api/v1/learning/progress
-check "после перезапуска Go прогресс 3 из 17" '.passed_modules == 3'
+check "после перезапуска Go прогресс 3 из 33" '.passed_modules == 3'
 
 step "14: второй пользователь не видит портфель первого — 404"
 OWNER_TOKEN=$TOKEN
