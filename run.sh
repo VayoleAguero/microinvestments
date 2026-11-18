@@ -4,6 +4,8 @@
 #   bash run.sh            # = start: стенд (PostgreSQL на хосте + Go API + Rust) + эмулятор + приложение
 #   bash run.sh backend    # только стенд: API http://127.0.0.1:8080
 #   bash run.sh phone      # стенд + приложение на реальном Android-телефоне по USB (без эмулятора)
+#   bash run.sh lite       # экономный режим (~1,5 ГБ): сначала APK и остановка Gradle,
+#                          # потом маленький эмулятор microinvest_lite (480×800, 1,5 ГБ RAM)
 #   bash run.sh ui-test    # автоматический UI-сценарий на эмуляторе + скриншоты в docs/screenshots
 #   bash run.sh stop       # остановить стенд и эмулятор (данные в PostgreSQL сохраняются)
 #   bash run.sh status
@@ -58,7 +60,8 @@ emulator_up() {
   if [[ -z "$(device_id)" ]]; then
     [[ -x "$EMULATOR" ]] || die "нет эмулятора ($EMULATOR)"
     say "Запуск эмулятора $AVD (лог: tmp/run/emulator.log)"
-    nohup "$EMULATOR" -avd "$AVD" -no-snapshot-save -no-audio -no-boot-anim >"$LOG/emulator.log" 2>&1 &
+    # shellcheck disable=SC2086 # EMU_FLAGS — список флагов
+    nohup "$EMULATOR" -avd "$AVD" -no-snapshot-save -no-audio -no-boot-anim ${EMU_FLAGS:-} >"$LOG/emulator.log" 2>&1 &
     disown || true
     "$ADB" wait-for-device
   fi
@@ -114,6 +117,42 @@ phone() {
   app
 }
 
+# Экономный режим: Gradle (до 2 ГБ) и эмулятор не работают одновременно. APK собирается до запуска
+# эмулятора, демоны Gradle/Kotlin останавливаются, затем flutter run ставит готовый APK.
+# Hot reload работает; после правок в android/ или pubspec.yaml — снова run.sh lite.
+LITE_APK="build/app/outputs/flutter-apk/app-debug.apk"
+lite_build() {
+  say "Сборка APK до запуска эмулятора (лог: tmp/run/apk.log, несколько минут)"
+  (cd "$ROOT/mobile" && flutter pub get >/dev/null &&
+    flutter build apk --debug --dart-define=API_BASE_URL="$API_FOR_DEVICE") >"$LOG/apk.log" 2>&1 ||
+    { tail -30 "$LOG/apk.log"; die "сборка APK не удалась"; }
+  say "Остановка Gradle и Kotlin daemon — память под эмулятор"
+  (cd "$ROOT/mobile/android" && ./gradlew --stop) >/dev/null 2>&1 || true
+}
+
+# Профиль microinvest_lite создаётся из уже скачанного образа android-35 (без новых загрузок).
+lite_avd() {
+  local cfg="$HOME/.android/avd/$AVD.avd/config.ini"
+  [[ -f "$cfg" ]] && return 0
+  say "Создание лёгкого эмулятора $AVD (480×800, 1,5 ГБ RAM)"
+  echo no | "$SDK/cmdline-tools/latest/bin/avdmanager${EXE:+.bat}" create avd -n "$AVD" \
+    -k "system-images;android-35;google_apis;x86_64" -d "Nexus S" >/dev/null ||
+    die "не удалось создать AVD: нужен образ system-images;android-35;google_apis;x86_64"
+  local kv
+  for kv in hw.ramSize=1536M vm.heapSize=128M hw.lcd.width=480 hw.lcd.height=800 hw.lcd.density=240 \
+    showDeviceFrame=no hw.audioInput=no hw.audioOutput=no hw.camera.back=none hw.camera.front=none \
+    hw.gpu.enabled=yes hw.gpu.mode=swiftshader_indirect hw.keyboard=yes disk.dataPartition.size=2G; do
+    sed -i "/^${kv%%=*} *=/d" "$cfg"
+    echo "$kv" >>"$cfg"
+  done
+}
+
+lite_app() {
+  say "Установка и запуск на $DEVICE (r — hot reload, q — выход)"
+  cd "$ROOT/mobile"
+  flutter run -d "$DEVICE" --use-application-binary="$LITE_APK" --dart-define=API_BASE_URL="$API_FOR_DEVICE"
+}
+
 stop() {
   bash "$ROOT/scripts/local.sh" down all >"$LOG/stop.log" 2>&1 || true
   cat "$LOG/stop.log"
@@ -126,10 +165,14 @@ case "${1:-start}" in
   start) backend; emulator_up; app ;;
   backend) backend ;;
   phone) backend; phone ;;
+  lite)
+    AVD="${AVD_LITE:-microinvest_lite}"
+    EMU_FLAGS="-memory 1536 -gpu swiftshader_indirect -no-snapshot-load"
+    backend; lite_build; lite_avd; emulator_up; lite_app ;;
   ui-test) backend; emulator_up; ui_test ;;
   stop) stop ;;
   status)
     bash "$ROOT/scripts/local.sh" status
     [[ -x "$ADB" ]] && "$ADB" devices | tr -d '\r' | sed -n '2,$p' ;;
-  *) sed -n '2,18p' "$0"; exit 1 ;;
+  *) sed -n '2,20p' "$0"; exit 1 ;;
 esac
