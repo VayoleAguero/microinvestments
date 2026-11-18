@@ -1,6 +1,7 @@
 @echo off
 rem MicroInvest Edu - zapusk na Windows bez Docker. Obertka nad run.sh (nuzhen Git for Windows).
 rem   run.cmd            - stend + emulyator + prilozhenie (mozhno zapustit dvojnym shelchkom)
+rem   run.cmd phone      - stend + prilozhenie na realnom Android-telefone po USB (bez emulyatora)
 rem   run.cmd backend    - tolko Go API + Rust, http://127.0.0.1:8080
 rem   run.cmd ui-test    - avtomaticheskij UI-scenarij na emulyatore + skrinshoty
 rem   run.cmd stop       - ostanovit stend i emulyator

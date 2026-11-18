@@ -3,6 +3,7 @@
 #
 #   bash run.sh            # = start: стенд (PostgreSQL на хосте + Go API + Rust) + эмулятор + приложение
 #   bash run.sh backend    # только стенд: API http://127.0.0.1:8080
+#   bash run.sh phone      # стенд + приложение на реальном Android-телефоне по USB (без эмулятора)
 #   bash run.sh ui-test    # автоматический UI-сценарий на эмуляторе + скриншоты в docs/screenshots
 #   bash run.sh stop       # остановить стенд и эмулятор (данные в PostgreSQL сохраняются)
 #   bash run.sh status
@@ -95,6 +96,24 @@ ui_test() {
   bash "$ROOT/scripts/extract-screenshots.sh" "$LOG/ui-test.log" "$ROOT/docs/screenshots"
 }
 
+# Реальный телефон: USB-отладка включена, телефон подключён кабелем и отладка разрешена на экране.
+# adb reverse пробрасывает 127.0.0.1:8080 телефона на 127.0.0.1:8080 ПК — стенд остаётся только на
+# loopback, сеть Wi-Fi не нужна, а debug-сборка разрешает HTTP именно для 127.0.0.1.
+phone() {
+  [[ -x "$ADB" ]] || die "нет adb ($ADB): задайте ANDROID_HOME или поставьте platform-tools"
+  if [[ -z "${DEVICE:-}" ]]; then
+    DEVICE="$("$ADB" devices | tr -d '\r' | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ {print $1}' | head -1)"
+  fi
+  if [[ -z "$DEVICE" ]]; then
+    "$ADB" devices
+    die "телефон не найден: включите «Отладка по USB», подключите кабель и подтвердите доступ на телефоне"
+  fi
+  "$ADB" -s "$DEVICE" reverse tcp:8080 tcp:8080 >/dev/null
+  echo "телефон: $DEVICE, adb reverse tcp:8080 → ПК"
+  API_FOR_DEVICE="http://127.0.0.1:8080"
+  app
+}
+
 stop() {
   bash "$ROOT/scripts/local.sh" down all >"$LOG/stop.log" 2>&1 || true
   cat "$LOG/stop.log"
@@ -106,10 +125,11 @@ stop() {
 case "${1:-start}" in
   start) backend; emulator_up; app ;;
   backend) backend ;;
+  phone) backend; phone ;;
   ui-test) backend; emulator_up; ui_test ;;
   stop) stop ;;
   status)
     bash "$ROOT/scripts/local.sh" status
     [[ -x "$ADB" ]] && "$ADB" devices | tr -d '\r' | sed -n '2,$p' ;;
-  *) sed -n '2,17p' "$0"; exit 1 ;;
+  *) sed -n '2,18p' "$0"; exit 1 ;;
 esac
