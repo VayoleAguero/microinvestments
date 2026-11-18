@@ -26,5 +26,5 @@ cd /d "%~dp0"
 set "CODE=%ERRORLEVEL%"
 
 rem Pri zapuske dvojnym shelchkom okno ne zakryvaetsya srazu - vidno oshibku.
-echo %CMDCMDLINE% | find /i "%~nx0" >nul && if "%~1"=="" pause
+if "%~1"=="" echo %CMDCMDLINE% | "%SystemRoot%\System32\find.exe" /i "%~nx0" >nul && pause
 exit /b %CODE%

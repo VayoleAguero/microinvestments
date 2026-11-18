@@ -15,7 +15,7 @@ cp .env.example .env                 # задать JWT_SECRET и пароль �
 bash scripts/local.sh db-init        # роли и БД; пароль суперпользователя — в .env.pgsuper
 ```
 
-Дальше:
+Дальше — из Git Bash. На Windows то же самое делает `run.cmd`: двойной щелчок по нему равен `bash run.sh`, аргументы те же (`run.cmd backend`, `run.cmd ui-test`, `run.cmd stop`, `run.cmd status`).
 
 | Команда | Что делает |
 |---|---|
