@@ -74,6 +74,16 @@ for p in microinvest microinvest-test; do
   fi
 done
 
+# 3б. Логи локальных стендов без Docker (scripts/local.sh).
+for f in tmp/local/*-api-go.log tmp/local/*-calculation-rust.log; do
+  [[ -s "$f" ]] || continue
+  if grep -qE 'eyJ[A-Za-z0-9_-]{10,}\.' "$f"; then report "JWT в $f"; fi
+  if grep -qF '$argon2id$' "$f"; then report "хеш Argon2id в $f"; fi
+  if grep -qiE 'authorization["=: ]+bearer' "$f"; then report "заголовок Authorization в $f"; fi
+  if grep -qE '"password"[[:space:]]*:' "$f"; then report "поле password в $f"; fi
+  echo "ok   $f проверен ($(wc -c <"$f") байт)"
+done
+
 # 4. APK (после сборки в P7/P9).
 for apk in mobile/build/app/outputs/flutter-apk/*.apk; do
   [[ -f "$apk" ]] || continue

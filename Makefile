@@ -117,3 +117,53 @@ verify-no-secrets:
 
 reset-test-db:
 	bash scripts/reset-test-db.sh
+
+# ---------- Без Docker: PostgreSQL на хосте, Go и Rust — нативные процессы (scripts/local.sh) ----------
+# Один раз: bash scripts/local.sh db-init (роли/БД; пароль суперпользователя — .env.pgsuper).
+# -race нужен cgo (gcc в PATH); без gcc: make test-integration-local GO_RACE=
+GO_RACE ?= -race
+LOCAL_TEST_ENV := TEST_DATABASE_URL=postgres://test:test_only_pw@127.0.0.1:5432/microinvest_test?sslmode=disable \
+	TEST_CALCULATION_URL=http://127.0.0.1:18081
+
+.PHONY: local-build local-up local-down local-test-stand lint-local test-local test-go-local test-rust-local \
+	test-integration-local test-e2e-local acceptance-local smoke-local
+
+local-build:
+	bash scripts/local.sh build
+
+local-up: local-build
+	bash scripts/local.sh up main
+
+local-down:
+	bash scripts/local.sh down all
+
+# Аналог test-stand: БД microinvest_test пересоздаётся с нуля (как tmpfs в compose.test.yaml).
+local-test-stand: local-build
+	bash scripts/local.sh reset-test
+	bash scripts/local.sh up test
+
+lint-local:
+	cd services/api-go && test -z "$$(gofmt -l .)" && go vet ./... && go vet -tags=integration ./...
+	cd tests/e2e && test -z "$$(gofmt -l .)" && go vet -tags=e2e ./...
+	cd services/calculation-rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+	cd mobile && dart format --output=none --set-exit-if-changed lib test integration_test test_driver && flutter analyze
+
+test-local: test-go-local test-rust-local test-flutter
+
+test-go-local:
+	cd services/api-go && go test $(GO_RACE) -count=1 ./...
+
+test-rust-local:
+	cd services/calculation-rust && cargo test --locked
+
+test-integration-local: local-test-stand
+	cd services/api-go && $(LOCAL_TEST_ENV) go test -tags=integration $(GO_RACE) -p 1 -count=1 ./...
+
+test-e2e-local: local-test-stand
+	cd tests/e2e && E2E_STAND=local E2E_BASE_URL=http://127.0.0.1:18080 go test -tags=e2e -count=1 -v ./...
+
+acceptance-local: local-test-stand
+	STAND=local bash scripts/acceptance.sh
+
+smoke-local:
+	API_BASE_URL=http://127.0.0.1:8080 bash scripts/smoke.sh

@@ -7,6 +7,7 @@
 //
 // Тесты, управляющие контейнерами (stop/pause/restart), используют docker compose
 // с проектом COMPOSE_PROJECT (только microinvest-test — иначе тест падает).
+// Без Docker: E2E_STAND=local (make test-e2e-local) — те же действия через scripts/local.sh.
 package e2e
 
 import (
@@ -31,8 +32,10 @@ import (
 )
 
 var (
-	baseURL   = env("E2E_BASE_URL", "http://127.0.0.1:18080")
-	project   = env("COMPOSE_PROJECT", "microinvest-test")
+	baseURL = env("E2E_BASE_URL", "http://127.0.0.1:18080")
+	project = env("COMPOSE_PROJECT", "microinvest-test")
+	// docker — стенд compose.test.yaml; local — стенд scripts/local.sh (без Docker).
+	standKind = env("E2E_STAND", "docker")
 	jwtSecret = env("E2E_JWT_SECRET", "e2e_only_secret_32_bytes_minimum__") // из compose.test.yaml
 	issuer    = "microinvest-edu"
 	audience  = "microinvest-mobile"
@@ -282,6 +285,9 @@ func repoRoot() string {
 
 func compose(t *testing.T, args ...string) string {
 	t.Helper()
+	if standKind == "local" {
+		return localStand(t, args...)
+	}
 	if project != "microinvest-test" {
 		t.Fatalf("COMPOSE_PROJECT=%q: управлять контейнерами разрешено только в microinvest-test", project)
 	}
@@ -291,6 +297,32 @@ func compose(t *testing.T, args ...string) string {
 	out, err := exec.CommandContext(ctx, "docker", full...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("docker %s: %v\n%s", strings.Join(full, " "), err, out)
+	}
+	return string(out)
+}
+
+// localStand переводит вызовы docker compose в scripts/local.sh (стенд test без Docker:
+// нативные процессы Go и Rust, PostgreSQL на хосте). Управляет только стендом test.
+func localStand(t *testing.T, args ...string) string {
+	t.Helper()
+	var cmd []string
+	switch {
+	case len(args) == 2 && strings.Contains("stop start restart pause unpause", args[0]):
+		cmd = []string{"ctl", "test", args[0], args[1]}
+	case len(args) >= 2 && args[0] == "logs" && args[1] == "--no-color":
+		cmd = append([]string{"logs", "test"}, args[2:]...)
+	case len(args) >= 4 && args[0] == "exec" && args[2] == "postgres" && args[3] == "psql":
+		// exec -T postgres psql -U test -d microinvest_test -tAc SQL → psql test -tAc SQL
+		cmd = []string{"psql", "test", args[len(args)-2], args[len(args)-1]}
+	default:
+		t.Fatalf("E2E_STAND=local: неподдерживаемая команда compose %v", args)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	full := append([]string{filepath.Join(repoRoot(), "scripts", "local.sh")}, cmd...)
+	out, err := exec.CommandContext(ctx, "bash", full...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("local.sh %s: %v\n%s", strings.Join(cmd, " "), err, out)
 	}
 	return string(out)
 }

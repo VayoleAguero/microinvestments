@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Сценарий приёмки §15, шаги 3–14, без UI — против одноразового стенда compose.test.yaml.
 #   make test-stand && make acceptance
+#   без Docker: make acceptance-local (стенд scripts/local.sh, STAND=local)
 # Шаги 12–13 останавливают Rust и перезапускают Go — поэтому только проект microinvest-test.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -8,7 +9,11 @@ cd "$(dirname "$0")/.."
 
 PROJECT="${COMPOSE_TEST_PROJECT:-microinvest-test}"
 [[ "$PROJECT" == "microinvest-test" ]] || { echo "acceptance: только проект microinvest-test" >&2; exit 1; }
-COMPOSE=(docker compose -p "$PROJECT" -f compose.test.yaml)
+if [[ "${STAND:-docker}" == local ]]; then
+  COMPOSE=(bash scripts/local.sh ctl test) # стенд без Docker: make local-test-stand
+else
+  COMPOSE=(docker compose -p "$PROJECT" -f compose.test.yaml)
+fi
 start=$SECONDS
 step() { echo; echo "== Шаг $1"; }
 

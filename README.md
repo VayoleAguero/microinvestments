@@ -86,6 +86,30 @@ flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8080
 
 Тестовый стенд (`microinvest-test`, БД на tmpfs) никогда не трогает основной; удалить — `make reset-test-db`.
 
+### Запуск без Docker (лёгкий режим)
+
+Если Docker Desktop слишком тяжёл для машины, тот же стенд поднимается нативно: PostgreSQL 16 на хосте, Go API и Rust — обычные процессы на loopback (`scripts/local.sh`). Нужны Go 1.27, Rust 1.99, PostgreSQL 16 (`psql`), `migrate`; для `-race` — gcc в `PATH` (Windows: `winget install BrechtSanders.WinLibs.POSIX.UCRT`). На Windows Smart App Control должен быть выключен — иначе он блокирует `go.exe` и сборку Rust (R-02).
+
+```bash
+winget install PostgreSQL.PostgreSQL.16      # пароль суперпользователя → .env.pgsuper: PGSUPER_PASSWORD=...
+go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
+bash scripts/local.sh db-init                # роли и БД microinvest, microinvest_test (один раз)
+make local-up                                # сборка, миграции, seed, запуск: API 127.0.0.1:8080, Rust 127.0.0.1:8081
+make smoke-local                             # ключевой сценарий против основного стенда
+make local-down                              # остановить оба стенда (данные в PostgreSQL сохраняются)
+```
+
+| Команда | Аналог в Docker |
+|---|---|
+| `make lint-local` | `make lint` |
+| `make test-local` (`GO_RACE=` — без `-race`) | `make test` |
+| `make test-integration-local` | `make test-integration` |
+| `make test-e2e-local` (`E2E_STAND=local`) | `make test-e2e-docker` |
+| `make acceptance-local` | `make test-stand && make acceptance` |
+| `CONFIRM=yes bash scripts/local.sh destroy-main` | `make destroy-volumes CONFIRM=yes` |
+
+Тестовый стенд без Docker: API 127.0.0.1:18080, Rust 127.0.0.1:18081, БД `microinvest_test` пересоздаётся перед каждым прогоном. Остановка, пауза и перезапуск Rust/Go в e2e выполняются через `scripts/local.sh ctl`. Логи — `tmp/local/*.log` (проверяются `make verify-no-secrets`). Эмулятор Android обращается к стенду так же: `http://10.0.2.2:8080`.
+
 ### Пример API
 
 ```bash

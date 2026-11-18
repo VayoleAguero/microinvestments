@@ -109,8 +109,11 @@ func TestNFR05_RustTimeout(t *testing.T) {
 
 // Сценарий 16: Rust недоступен с хоста в production-like стенде.
 func TestNFR05_RustNotPublished(t *testing.T) {
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:8081", time.Second)
-	if err == nil {
+	if standKind == "local" {
+		// Без Docker нет сети Compose: Rust основного стенда слушает только 127.0.0.1:8081
+		// (scripts/local.sh). Изоляция production-like стенда проверяется по compose.yaml ниже.
+		t.Log("E2E_STAND=local: проверка TCP 127.0.0.1:8081 пропущена (Rust на loopback)")
+	} else if conn, err := net.DialTimeout("tcp", "127.0.0.1:8081", time.Second); err == nil {
 		conn.Close()
 		t.Error("127.0.0.1:8081 принимает соединения — Rust опубликован на хосте")
 	}
