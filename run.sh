@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# MicroInvest Edu — запуск всего проекта локально, без Docker (Git Bash на Windows, Linux, macOS).
+#
+#   bash run.sh            # = start: стенд (PostgreSQL на хосте + Go API + Rust) + эмулятор + приложение
+#   bash run.sh backend    # только стенд: API http://127.0.0.1:8080
+#   bash run.sh ui-test    # автоматический UI-сценарий на эмуляторе + скриншоты в docs/screenshots
+#   bash run.sh stop       # остановить стенд и эмулятор (данные в PostgreSQL сохраняются)
+#   bash run.sh status
+#
+# Один раз перед первым запуском (подробно — README, раздел «Запуск без Docker»):
+#   cp .env.example .env               # задать JWT_SECRET и пароль БД
+#   bash scripts/local.sh db-init      # роли и БД (пароль суперпользователя PostgreSQL — .env.pgsuper)
+#
+# Переменные: AVD (по умолчанию microinvest_api35), ANDROID_HOME (по умолчанию ~/AppData/Local/Android/Sdk
+# на Windows, ~/Android/Sdk иначе), DEVICE (id устройства, если подключено несколько).
+# Машине с 8 ГБ RAM: перед запуском закройте браузер и другие тяжёлые программы —
+# сборка Gradle и эмулятор вместе занимают 4–5 ГБ.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+LOG="$ROOT/tmp/run"
+mkdir -p "$LOG"
+
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) EXE=.exe SDK_DEFAULT="$HOME/AppData/Local/Android/Sdk" ;;
+  Darwin) EXE= SDK_DEFAULT="$HOME/Library/Android/sdk" ;;
+  *) EXE= SDK_DEFAULT="$HOME/Android/Sdk" ;;
+esac
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$SDK_DEFAULT}}"
+ADB="$SDK/platform-tools/adb$EXE"
+EMULATOR="$SDK/emulator/emulator$EXE"
+AVD="${AVD:-microinvest_api35}"
+# Эмулятор Android видит loopback хоста как 10.0.2.2; стенд слушает только 127.0.0.1.
+API_FOR_DEVICE="http://10.0.2.2:8080"
+
+say() { printf '\n== %s\n' "$*"; }
+die() { echo "run: $*" >&2; exit 1; }
+
+backend() {
+  [[ -f "$ROOT/.env" ]] || die "нет .env: cp .env.example .env и задайте JWT_SECRET и пароль БД"
+  say "Сборка Go API и Rust (лог: tmp/run/build.log)"
+  bash "$ROOT/scripts/local.sh" build >"$LOG/build.log" 2>&1 || { tail -30 "$LOG/build.log"; die "сборка не удалась"; }
+  say "Миграции, seed и запуск стенда (лог: tmp/run/backend.log)"
+  # Вывод в файл, а не в конвейер: на Windows запущенные процессы держат дескриптор (см. scripts/local.sh).
+  bash "$ROOT/scripts/local.sh" up main >"$LOG/backend.log" 2>&1 || { cat "$LOG/backend.log"; die "стенд не поднялся"; }
+  tail -1 "$LOG/backend.log"
+  curl -s http://127.0.0.1:8080/readyz && echo
+}
+
+device_id() {
+  "$ADB" devices | tr -d '\r' | awk 'NR > 1 && $2 == "device" {print $1}' | head -1
+}
+
+emulator_up() {
+  [[ -x "$ADB" ]] || die "нет adb ($ADB): задайте ANDROID_HOME"
+  if [[ -n "${DEVICE:-}" ]]; then return 0; fi
+  if [[ -z "$(device_id)" ]]; then
+    [[ -x "$EMULATOR" ]] || die "нет эмулятора ($EMULATOR)"
+    say "Запуск эмулятора $AVD (лог: tmp/run/emulator.log)"
+    nohup "$EMULATOR" -avd "$AVD" -no-snapshot-save -no-audio -no-boot-anim >"$LOG/emulator.log" 2>&1 &
+    disown || true
+    "$ADB" wait-for-device
+  fi
+  say "Ожидание загрузки Android"
+  for _ in $(seq 1 120); do
+    [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] && break
+    sleep 2
+  done
+  [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] || die "эмулятор не загрузился за 4 минуты"
+  DEVICE="$(device_id)"
+  echo "устройство: $DEVICE"
+}
+
+app() {
+  say "Сборка и запуск приложения на $DEVICE (r — hot reload, q — выход)"
+  cd "$ROOT/mobile"
+  flutter pub get >/dev/null
+  flutter run -d "$DEVICE" --dart-define=API_BASE_URL="$API_FOR_DEVICE"
+}
+
+ui_test() {
+  say "UI-сценарий на $DEVICE: регистрация → цель → взнос → прогноз → оба курса → достижения → тёмная тема"
+  echo "лог: tmp/run/ui-test.log (несколько минут: сборка APK + прогон)"
+  local start=$SECONDS code=0
+  (cd "$ROOT/mobile" && flutter pub get >/dev/null &&
+    flutter test integration_test/app_flow_test.dart -d "$DEVICE" \
+      --dart-define=API_BASE_URL="$API_FOR_DEVICE") >"$LOG/ui-test.log" 2>&1 || code=$?
+  tr -d '\r' <"$LOG/ui-test.log" | sed -n 's/.*\(\[flow\].*\)/\1/p'
+  echo "exit $code за $((SECONDS - start)) s"
+  if [[ $code -ne 0 ]]; then
+    grep -aE "EXCEPTION|Expected|Actual|Which:|Some tests failed" "$LOG/ui-test.log" | head -20 || true
+    die "UI-сценарий не прошёл — полный вывод в tmp/run/ui-test.log"
+  fi
+  say "Скриншоты → docs/screenshots"
+  bash "$ROOT/scripts/extract-screenshots.sh" "$LOG/ui-test.log" "$ROOT/docs/screenshots"
+}
+
+stop() {
+  bash "$ROOT/scripts/local.sh" down all >"$LOG/stop.log" 2>&1 || true
+  cat "$LOG/stop.log"
+  if [[ -x "$ADB" && -n "$(device_id)" ]]; then
+    "$ADB" emu kill >/dev/null 2>&1 && echo "эмулятор остановлен" || true
+  fi
+}
+
+case "${1:-start}" in
+  start) backend; emulator_up; app ;;
+  backend) backend ;;
+  ui-test) backend; emulator_up; ui_test ;;
+  stop) stop ;;
+  status)
+    bash "$ROOT/scripts/local.sh" status
+    [[ -x "$ADB" ]] && "$ADB" devices | tr -d '\r' | sed -n '2,$p' ;;
+  *) sed -n '2,18p' "$0"; exit 1 ;;
+esac

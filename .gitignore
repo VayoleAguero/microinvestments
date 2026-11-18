@@ -48,3 +48,6 @@ docs/performance/raw/*.tmp
 *.sql.gz
 # Поминутные CSV k6 (~6 МБ на прогон) — локально; в Git — summary JSON, docker stats, окружение
 docs/performance/raw/*.csv.gz
+
+# Kotlin (кэш сборки Gradle)
+mobile/android/.kotlin/

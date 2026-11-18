@@ -5,6 +5,8 @@
 
 Образовательный мобильный MVP микроинвестирования с геймификацией: пользователь ставит цель в RUB, делает условные (виртуальные) взносы в демонстрационный портфель, смотрит расчётный сценарий накоплений, проходит короткие уроки и получает достижения **за обучение**.
 
+**Что реализовано, запуск одной командой (`bash run.sh`) и чек-лист ручной проверки — [`OVERVIEW.md`](OVERVIEW.md).**
+
 Проект выполняется в рамках ВКР; инженерный контракт — [`AGENT_IMPLEMENTATION_PLAN_MICROINVEST_GO_RUST.md`](AGENT_IMPLEMENTATION_PLAN_MICROINVEST_GO_RUST.md), пошаговые инструкции — [`docs/stages/`](docs/stages/README.md), текущий статус — [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md).
 
 ## Архитектура
