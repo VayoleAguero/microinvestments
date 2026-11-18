@@ -1,8 +1,8 @@
 # UML — диаграмма вариантов использования
 
-Сверено: 2026-11-13, коммит `5521048`. Основание:
+Сверено: 2026-11-16 (E7, после E4–E6). Основание:
 
-- 22 операции `contracts/openapi.yaml`; совпадение с реализацией проверяет `TestRoutesMatchOpenAPI`;
+- 21 операция `contracts/openapi.yaml` (E4 убрал `GET /learning/streak` и `PATCH /me`, E5 добавил `GET /learning/courses`); совпадение с реализацией проверяет `TestRoutesMatchOpenAPI`;
 - маршруты Flutter `mobile/lib/core/router/routes.dart`.
 
 **Граница системы:** «MicroInvest Edu». **Актор:** «Пользователь» (обучающийся). Других акторов нет: брокера, банка и администратора в системе нет. Rust Calculation Service — внутренний компонент, а не актор.
@@ -15,7 +15,6 @@
 | UC-02 | Войти | `POST /auth/login` | `/login` |
 | UC-03 | Выйти | — (удаление токена на клиенте) | `/profile` |
 | UC-04 | Просмотреть профиль | `GET /me` | `/profile` |
-| UC-05 | Изменить часовой пояс | `PATCH /me` | автоматически по поясу устройства |
 | UC-06 | Создать цель | `POST /goals` | `/goals/new` |
 | UC-07 | Просмотреть цели | `GET /goals`, `GET /goals/{id}` | `/goals`, `/goals/:id` |
 | UC-08 | Изменить цель | `PATCH /goals/{id}` | `/goals/:id` |
@@ -23,10 +22,10 @@
 | UC-10 | Добавить виртуальный взнос | `POST /portfolios/{id}/transactions` | `/portfolio/contribute` |
 | UC-11 | Просмотреть историю операций | `GET /portfolios/{id}/transactions` | `/portfolio/history` |
 | UC-12 | Рассчитать сценарий накоплений | `POST /projections` | `/projection`, `/projection/result` |
-| UC-13 | Просмотреть курс и прогресс | `GET /learning/course`, `GET /learning/modules`, `GET /learning/progress` | `/learning` |
+| UC-05 | Выбрать курс (финансовая грамотность или инвестирование) | `GET /learning/courses` | `/learning`, чипы курсов |
+| UC-13 | Просмотреть курс и прогресс | `GET /learning/course?course_id=`, `GET /learning/modules`, `GET /learning/progress` | `/learning` |
 | UC-14 | Изучить урок | `GET /learning/modules/{id}` | `/learning/:id` |
 | UC-15 | Пройти проверочное задание | `POST /learning/modules/{id}/attempts` | `/learning/:id/quiz`, `/learning/:id/result` |
-| UC-16 | Просмотреть серию дней | `GET /learning/streak` | `/home`, `/learning` |
 | UC-17 | Просмотреть достижения | `GET /achievements` | `/achievements` |
 | UC-18 | Ознакомиться с учебным режимом (дисклеймер) | — | `/onboarding` |
 
@@ -40,7 +39,8 @@
 - **UC-15 «include» Оценка ответов сервером.** Клиент оценку не присылает.
 - **UC-12 «extend» UC-07, точка расширения «расчёт по цели».** Из карточки цели можно запустить расчёт с `goal_id`; проверяется только владение.
 - **«Получить достижение» (UC-19) «extend» UC-15**, условие: попытка успешна и выполнено правило достижения.
-- **«Продлить серию дней» (UC-20) «extend» UC-15**, условие: первая успешная попытка за календарный день по поясу пользователя.
+- **UC-13 «include» UC-05:** курс выбирается из каталога; без выбора открывается первый незавершённый курс.
+- Номера UC-16 и UC-20 (серия дней) не используются: функция удалена в E4 (ADR-002, §21 п.4).
 - **UC-15 «include» UC-14 не моделируется:** тест можно открыть только после карточек урока, но это навигация UI, а не обязательный вызов API.
 - **UC-01 «include» «Создать пустой учебный портфель»** — в той же транзакции регистрации.
 

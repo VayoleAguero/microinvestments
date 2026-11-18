@@ -201,8 +201,6 @@ void main() {
           find.byKey(const Key('new-achievement-FIRST_LESSON_PASSED')),
           findsOneWidget,
         );
-        // Первый урок за день начинает серию (E2).
-        expect(find.text('Серия: 1 день подряд'), findsOneWidget);
         await shot('11_quiz_result_first_achievement');
       }
       if (n == 3) {
@@ -214,7 +212,7 @@ void main() {
     }
 
     debugPrint('[flow] 8 achievements');
-    // 8. Достижения: получены 2 из 12 (4 за уроки и курс, 3 за серии, 5 за разделы).
+    // 8. Достижения: получены 2 из 14 (3 за число уроков, 2 за курсы, 9 за разделы).
     await go('/achievements');
     await waitFor(find.byKey(const Key('achievements-count')));
     expect(find.text('Получено 2 из 14'), findsOneWidget);
@@ -239,6 +237,34 @@ void main() {
     await go('/learning');
     await waitFor(find.byKey(const Key('learning-progress-header')));
     await shot('14_learning_path');
+
+    debugPrint('[flow] 10b investing course');
+    // 10b. Второй курс (E5): выбор чипом, его первый урок открыт и сдаётся без
+    // прохождения первого курса. Ответы — 18-й модуль fixture (первый урок курса).
+    await tapVisible(find.byKey(const Key('course-investing-masters')));
+    await waitFor(find.text('Раздел 1. Мышление инвестора'));
+    await shot('19_course_picker_investing');
+    final invest = learningModules.entries.elementAt(17);
+    await go('/learning/${invest.key}');
+    await waitFor(find.byKey(const Key('lesson-next')));
+    await shot('20_investing_lesson');
+    while (find.byKey(const Key('lesson-next')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('lesson-next')));
+      await tester.pumpAndSettle();
+    }
+    await tapVisible(find.byKey(const Key('start-quiz')));
+    await waitFor(find.text('Отвечено 0 из ${invest.value.length}'));
+    for (final option in invest.value.values) {
+      await tapVisible(find.byKey(Key('option-$option')));
+    }
+    await tapVisible(find.byKey(const Key('submit-quiz')));
+    await waitFor(find.byKey(const Key('quiz-verdict')));
+    expect(
+      find.text('Тест пройден'),
+      findsOneWidget,
+      reason: 'урок курса инвестирования',
+    );
+    await shot('21_investing_quiz_result');
 
     debugPrint('[flow] 11 dark theme');
     // 11. Тёмная тема через профиль (выбор хранится на устройстве) и ключевые экраны.

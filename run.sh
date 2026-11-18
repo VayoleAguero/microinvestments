@@ -111,5 +111,5 @@ case "${1:-start}" in
   status)
     bash "$ROOT/scripts/local.sh" status
     [[ -x "$ADB" ]] && "$ADB" devices | tr -d '\r' | sed -n '2,$p' ;;
-  *) sed -n '2,18p' "$0"; exit 1 ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

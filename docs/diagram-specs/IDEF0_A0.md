@@ -1,8 +1,8 @@
 # IDEF0 A0 — декомпозиция
 
-Сверено: 2026-11-13, коммит `5521048`. Основание:
+Сверено: 2026-11-16 (E7, после E4–E6). Основание:
 
-- пакеты `services/api-go/internal/{auth,users,goals,portfolios,transactions,projections,calculation,learning,streak,achievements}`;
+- пакеты `services/api-go/internal/{auth,users,goals,portfolios,transactions,projections,calculation,learning,achievements}`;
 - экраны `mobile/lib/features/*`.
 
 Стрелки входов, управления, выходов и механизмов обозначены как на A-0 (`IDEF0_A-0.md`).
@@ -14,21 +14,20 @@
 | A1 | Управлять пользователем | `auth`, `users`, `repository/users.go`; `features/auth`, `features/profile` |
 | A2 | Управлять целями | `goals`; `features/goals` |
 | A3 | Вести учебный портфель | `portfolios`, `transactions`; `features/portfolio`, `features/dashboard` |
-| A4 | Рассчитать сценарий накоплений | `projections`, `calculation` + Rust; `features/projection` |
-| A5 | Проводить обучение | `learning`, `streak`; `features/learning`, `features/streak` |
+| A4 | Рассчитать сценарий накоплений | `projections`, `calculation` (клиент и circuit breaker) + Rust; `features/projection` |
+| A5 | Проводить обучение (2 курса) | `learning`; `features/learning` |
 | A6 | Начислять достижения | `achievements`; `features/achievements` |
 
 ## ICOM по функциям
 
 ### A1 Управлять пользователем
 
-- **I:** I1 (e-mail, пароль), I6 (часовой пояс).
+- **I:** I1 (e-mail, пароль).
 - **C:** C3 (Argon2id, JWT, rate limit), C1 (формат e-mail, длина пароля).
 - **O:**
   - O1 (учётная запись, JWT);
   - **внутренний выход «идентификатор пользователя»** (`user_id` из JWT) — управление для A2–A6;
-  - **«пустой учебный портфель»** создаётся в той же транзакции регистрации — вход A3;
-  - **«часовой пояс»** — управление для A5.
+  - **«пустой учебный портфель»** создаётся в той же транзакции регистрации — вход A3.
 - **M:** M1, M2, M4.
 
 ### A2 Управлять целями
@@ -49,23 +48,22 @@
 
 - **I:** I4; «цель» от A2 (необязательно).
 - **C:** C1, C6, C3.
-- **O:** O4. При недоступности M3 — O7 (`503 CALCULATION_UNAVAILABLE`). Отказ A4 не влияет на A1–A3, A5, A6.
+- **O:** O4. При недоступности M3 — O7 (`503 CALCULATION_UNAVAILABLE`). После 5 отказов подряд circuit breaker 5 s отвечает 503 сразу, не обращаясь к M3, затем пропускает один пробный вызов (E6). Отказ A4 не влияет на A1–A3, A5, A6.
 - **M:** M1, M2, **M3**. A4 — единственная функция, использующая Rust. Записи в БД не выполняются.
 
 ### A5 Проводить обучение
 
 - **I:** I5.
-- **C:** C5, C7, C3, C4, «часовой пояс» от A1.
+- **C:** C5, C7, C3, C4. Уроки открываются последовательно внутри своего курса; первый урок каждого курса открыт сразу.
 - **O:**
   - O5;
-  - **«успешная попытка»** (id попытки, число пройденных уроков, пройденный раздел или курс, текущая серия) — вход A6, передаётся в той же транзакции БД;
-  - **«день активности»** — источник серии.
+  - **«успешная попытка»** (id попытки, число пройденных уроков, пройденный раздел или курс) — вход A6, передаётся в той же транзакции БД.
 - **M:** M1, M2, M4.
 
 ### A6 Начислять достижения
 
 - **I:** «успешная попытка» от A5.
-- **C:** C5: правила `FIRST_LESSON_PASSED`, `THREE_LESSONS_PASSED`, `HALF_COURSE`, `COURSE_COMPLETED`, `UNIT_COMPLETED_<раздел>` (5), `STREAK_3/7/30` — всего 12. Каждое достижение выдаётся один раз (`UNIQUE (user_id, achievement_code)`).
+- **C:** C5: правила `FIRST_LESSON_PASSED`, `THREE_LESSONS_PASSED`, `HALF_COURSE`, `COURSE_COMPLETED` (курс финансовой грамотности), `COURSE_COMPLETED_INVESTING_MASTERS` (курс инвестирования), `UNIT_COMPLETED_<раздел>` (9 = 5 + 4) — всего 14. Серии дней нет (E4, ADR-002). Каждое достижение выдаётся один раз (`UNIQUE (user_id, achievement_code)`).
 - **O:** O6 («новые достижения» — в ответе A5 и в списке `GET /achievements`).
 - **M:** M2, M4.
 
@@ -75,6 +73,5 @@
 |---|---|---|---|
 | A1 | A2, A3, A4, A5, A6 | управление | `user_id` (из JWT) |
 | A1 | A3 | вход | пустой портфель (создаётся при регистрации) |
-| A1 | A5 | управление | часовой пояс пользователя |
 | A2 | A4 | вход | `goal_id` (проверка владения) |
-| A5 | A6 | вход | успешная попытка и текущая серия |
+| A5 | A6 | вход | успешная попытка |

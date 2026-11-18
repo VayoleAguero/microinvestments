@@ -1,6 +1,6 @@
 # ER-модель
 
-Сверено: 2026-11-13, коммит `5521048`. Основание: `db/migrations/000001_init.up.sql`, `000002_learning_course.up.sql`, `000003_learning_streak.up.sql`. Проверка ограничений — `db/scripts/assert_constraints.sql`, `assert_seed.sql`.
+Сверено: 2026-11-16 (E7, после E4–E6). Основание: `db/migrations/000001_init.up.sql` … `000005_learning_courses.up.sql`. Миграция `000003_learning_streak` добавляла серию дней, `000004_remove_learning_streak` её удалила (ADR-002), поэтому в итоговой схеме серии нет. Проверка ограничений — `db/scripts/assert_constraints.sql`, `assert_seed.sql`.
 
 Все `id` — `uuid`, время — `timestamptz`, деньги — `numeric(14,2)`. Агрегаты в запросах — `numeric(16,2)`.
 
@@ -22,8 +22,8 @@
 Детализирующие таблицы:
 
 - `quiz_questions`, `quiz_options`, `quiz_attempt_answers` (§21 п.2);
-- `learning_units`, `lesson_cards` (E1, курс);
-- `learning_activity_days` (E2, серия дней).
+- `learning_courses` (E5, несколько курсов);
+- `learning_units`, `lesson_cards` (E1, разделы и карточки уроков).
 
 ## Сущности и атрибуты
 
@@ -34,8 +34,6 @@
 | `id` | PK |
 | `email` | `varchar(254)`, UNIQUE `users_email_key`; CHECK `email = lower(btrim(email))`, не пустой |
 | `password_hash` | `text`, CHECK начинается с `$argon2id$` |
-| `time_zone` | `varchar(64)`, по умолчанию `Europe/Moscow`, CHECK не пустой (E2) |
-| `time_zone_changed_at` | NULL (E2) |
 | `created_at`, `updated_at` | — |
 
 **goals**
@@ -98,15 +96,27 @@ UNIQUE `(portfolio_id, instrument_id)`.
 
 UNIQUE `(user_id, idempotency_key)`, индекс `(portfolio_id, created_at DESC, id DESC)`.
 
+**learning_courses** (E5)
+
+| Атрибут | Тип и ограничения |
+|---|---|
+| `id` | PK |
+| `slug` | `varchar(64)`, UNIQUE |
+| `title` | `varchar(200)`, CHECK не пустой |
+| `description` | по умолчанию `''` |
+| `display_order` | UNIQUE, CHECK > 0 |
+| `completion_achievement_code` | FK → `achievement_definitions.code`, NULL; достижение за прохождение курса |
+
 **learning_units** (E1)
 
 | Атрибут | Тип и ограничения |
 |---|---|
 | `id` | PK |
+| `course_id` | FK → `learning_courses.id`, индекс (E5). NULL допустим по схеме только между миграцией и seed: `assert_seed.sql` требует курс у каждого раздела |
 | `slug` | UNIQUE |
 | `title` | CHECK не пустой |
 | `description` | — |
-| `display_order` | UNIQUE, CHECK > 0 |
+| `display_order` | UNIQUE, CHECK > 0, сквозной по всем курсам |
 
 **learning_modules**
 
@@ -115,7 +125,7 @@ UNIQUE `(user_id, idempotency_key)`, индекс `(portfolio_id, created_at DES
 | `id` | PK |
 | `slug` | UNIQUE |
 | `title`, `body`, `summary` | `summary` — E1 |
-| `display_order` | UNIQUE |
+| `display_order` | UNIQUE, сквозной; цепочка открытия уроков считается внутри курса |
 | `is_published` | — |
 | `unit_id` | FK → `learning_units.id`, NULL (E1) |
 | `estimated_minutes` | CHECK 1–30 (E1) |
@@ -168,7 +178,7 @@ UNIQUE `(id, question_id)`; частичный уникальный индекс
 | `request_hash` | CHECK hex |
 | `created_at` | — |
 
-UNIQUE `(user_id, idempotency_key)`, UNIQUE `(id, user_id)` (E2), индекс `(user_id, module_id, created_at DESC)`.
+UNIQUE `(user_id, idempotency_key)`, индекс `(user_id, module_id, created_at DESC)`.
 
 **quiz_attempt_answers**
 
@@ -197,16 +207,6 @@ UNIQUE `(user_id, idempotency_key)`, UNIQUE `(id, user_id)` (E2), индекс `
 
 UNIQUE `(user_id, achievement_code)` — каждое достижение один раз.
 
-**learning_activity_days** (E2)
-
-| Атрибут | Тип и ограничения |
-|---|---|
-| PK | `(user_id, activity_date)` |
-| `user_id` | FK → `users.id` ON DELETE CASCADE |
-| `activity_date` | `date` |
-| `first_attempt_id` | составной FK `(first_attempt_id, user_id)` → `quiz_attempts(id, user_id)` ON DELETE CASCADE; UNIQUE `(first_attempt_id)` |
-| `created_at` | — |
-
 ## Связи и кардинальности
 
 | Связь | Кардинальность | Обеспечение |
@@ -216,6 +216,8 @@ UNIQUE `(user_id, achievement_code)` — каждое достижение од�
 | portfolios — virtual_transactions | 1 : 0..N | составной FK `(portfolio_id, user_id)`: операция всегда принадлежит владельцу портфеля |
 | users — virtual_transactions | 1 : 0..N | FK `user_id`; ключ идемпотентности уникален в пределах пользователя |
 | portfolios — positions — instruments | 1 : 0..N, N : 1 | в MVP строк нет |
+| learning_courses — learning_units | 1 : 1..N (`course_id` NULL по схеме) | FK `course_id`; в seed 2 курса — 5 и 4 раздела |
+| achievement_definitions — learning_courses | 1 : 0..1 | FK `completion_achievement_code` |
 | learning_units — learning_modules | 1 : 1..N (`unit_id` NULL по схеме) | FK `unit_id` |
 | learning_modules — lesson_cards | 1 : 1..N | FK; в seed у каждого урока есть карточки |
 | learning_modules — quiz_questions | 1 : 1..N | FK |
@@ -226,5 +228,3 @@ UNIQUE `(user_id, achievement_code)` — каждое достижение од�
 | quiz_options — quiz_attempt_answers | 1 : 0..N | составной FK `(option_id, question_id)`: вариант относится к тому же вопросу |
 | users — user_achievements — achievement_definitions | связь M : N через `user_achievements`, не более 1 раза на пару | UNIQUE `(user_id, achievement_code)` |
 | quiz_attempts — user_achievements | 1 : 0..N (`source_attempt_id` NULL) | FK ON DELETE SET NULL |
-| users — learning_activity_days | 1 : 0..N, не более 1 строки в день | PK `(user_id, activity_date)` |
-| quiz_attempts — learning_activity_days | 1 : 0..1 | UNIQUE `(first_attempt_id)`, составной FK с `user_id` |

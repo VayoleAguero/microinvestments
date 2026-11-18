@@ -1,6 +1,6 @@
 # UML — диаграмма компонентов
 
-Сверено: 2026-11-13, коммит `5521048`. Основание:
+Сверено: 2026-11-16 (E7, после E4–E6). Основание:
 
 - `compose.yaml`;
 - `services/api-go/internal/server/{router,build}.go`;
@@ -29,12 +29,12 @@
 | Goals | `goals` | Database |
 | Portfolio | `portfolios` | Database |
 | Contributions | `transactions` | Database |
-| Projections | `projections` | Calc Client, Goals (проверка владения) |
+| Projections | `projections` | Circuit Breaker, Goals (проверка владения) |
+| **Circuit Breaker** | `calculation/breaker.go` (E6: open после 5 отказов подряд на 5 s, затем один пробный вызов; состояние в памяти процесса) | Calc Client |
 | **Calc Client** | `calculation` (HTTP-клиент, таймаут 2 s, `verify.go`) | интерфейс `/internal/v1` Rust |
-| Learning | `learning` (курс, уроки, оценка, попытки) | Database, Achievements, Streak |
-| Streak | `streak` | Database |
+| Learning | `learning` (каталог курсов, курс, уроки, оценка, попытки; цепочка уроков внутри курса) | Database, Achievements |
 | Achievements | `achievements` | Database |
-| Health | `health` (`/healthz`, `/readyz`) | Database, Calc Client (информационно) |
+| Health | `health` (`/healthz`, `/readyz`) | Database, Calc Client напрямую, минуя breaker (информационно) |
 
 ## Интерфейсы и порты
 
