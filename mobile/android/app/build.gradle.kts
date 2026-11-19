@@ -19,6 +19,8 @@ android {
         applicationId = "edu.microinvest.microinvest_edu"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Минимум Flutter — Android 7.0 (API 24); ниже движок Flutter не поддерживает.
+        // Старые слабые телефоны (Galaxy S3 и т. п.) работают на прошивках с Android 7+.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -34,6 +36,9 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Лёгкий APK: R8 вырезает неиспользуемый Java/Kotlin-код и ресурсы.
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
     }
 }

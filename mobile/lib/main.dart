@@ -8,6 +8,9 @@ import 'core/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // В приложении только иконки и иллюстрации-рисунки: кэш картинок на 100 МБ по умолчанию не нужен,
+  // 16 МБ хватает и бережёт память телефонов с 1 ГБ RAM.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 16 << 20;
   await initializeDateFormatting('ru');
   final AppConfig config;
   try {

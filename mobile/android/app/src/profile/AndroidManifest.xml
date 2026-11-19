@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Profile — лёгкая AOT-сборка для слабых телефонов (run.sh phone-lite): HTTP, как в debug,
+         разрешён лишь для адресов локальной разработки. В main/release cleartext запрещён. -->
+    <application android:networkSecurityConfig="@xml/network_security_config_debug"/>
 </manifest>

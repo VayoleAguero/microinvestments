@@ -4,6 +4,9 @@
 #   bash run.sh            # = start: стенд (PostgreSQL на хосте + Go API + Rust) + эмулятор + приложение
 #   bash run.sh backend    # только стенд: API http://127.0.0.1:8080
 #   bash run.sh phone      # стенд + приложение на реальном Android-телефоне по USB (без эмулятора)
+#   bash run.sh phone-lite # самый лёгкий: стенд + быстрая AOT-сборка (ARM) на телефон, без эмулятора
+#                          # и без hot reload — для слабого ПК и старых телефонов (Android 7+)
+#   bash run.sh apk-light  # только лёгкие APK (armeabi-v7a и arm64) в mobile/build/app/outputs/flutter-apk
 #   bash run.sh lite       # экономный режим (~1,5 ГБ): сначала APK и остановка Gradle,
 #                          # потом маленький эмулятор microinvest_lite (480×800, 1,5 ГБ RAM)
 #   bash run.sh ui-test    # автоматический UI-сценарий на эмуляторе + скриншоты в docs/screenshots
@@ -102,7 +105,7 @@ ui_test() {
 # Реальный телефон: USB-отладка включена, телефон подключён кабелем и отладка разрешена на экране.
 # adb reverse пробрасывает 127.0.0.1:8080 телефона на 127.0.0.1:8080 ПК — стенд остаётся только на
 # loopback, сеть Wi-Fi не нужна, а debug-сборка разрешает HTTP именно для 127.0.0.1.
-phone() {
+phone_device() {
   [[ -x "$ADB" ]] || die "нет adb ($ADB): задайте ANDROID_HOME или поставьте platform-tools"
   if [[ -z "${DEVICE:-}" ]]; then
     DEVICE="$("$ADB" devices | tr -d '\r' | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ {print $1}' | head -1)"
@@ -113,6 +116,10 @@ phone() {
   fi
   "$ADB" -s "$DEVICE" reverse tcp:8080 tcp:8080 >/dev/null
   echo "телефон: $DEVICE, adb reverse tcp:8080 → ПК"
+}
+
+phone() {
+  phone_device
   API_FOR_DEVICE="http://127.0.0.1:8080"
   app
 }
@@ -161,10 +168,43 @@ stop() {
   fi
 }
 
+# Слабый телефон и слабый ПК: без эмулятора. Profile-сборка — машинный код (AOT), как в релизе,
+# только для ARM-телефонов (32 и 64 бит), с R8-сжатием; HTTP разрешён лишь для 127.0.0.1 (adb reverse).
+# Gradle останавливается сразу после сборки, на ПК остаются только Go API, Rust и PostgreSQL.
+LIGHT_ABIS="android-arm,android-arm64"
+light_apk() {
+  local api="${1:-http://127.0.0.1:8080}"
+  say "Лёгкая сборка APK (profile, ARM, лог: tmp/run/apk-light.log, несколько минут)"
+  (cd "$ROOT/mobile" && flutter pub get >/dev/null &&
+    flutter build apk --profile --split-per-abi --target-platform "$LIGHT_ABIS" \
+      --dart-define=API_BASE_URL="$api") >"$LOG/apk-light.log" 2>&1 ||
+    { tail -30 "$LOG/apk-light.log"; die "сборка APK не удалась"; }
+  (cd "$ROOT/mobile/android" && ./gradlew --stop) >/dev/null 2>&1 || true
+  ls -l "$ROOT"/mobile/build/app/outputs/flutter-apk/app-*-profile.apk | awk '{printf "  %s  %.1f МБ\n", $NF, $5/1048576}'
+}
+
+phone_lite() {
+  phone_device
+  light_apk "http://127.0.0.1:8080"
+  local abi apk
+  abi="$("$ADB" -s "$DEVICE" shell getprop ro.product.cpu.abi | tr -d '\r')"
+  case "$abi" in
+    arm64*) apk="app-arm64-v8a-profile.apk" ;;
+    armeabi*) apk="app-armeabi-v7a-profile.apk" ;;
+    *) die "процессор телефона $abi не ARM — используйте bash run.sh phone" ;;
+  esac
+  say "Установка $apk на $DEVICE ($abi)"
+  "$ADB" -s "$DEVICE" install -r "$ROOT/mobile/build/app/outputs/flutter-apk/$apk" >/dev/null
+  "$ADB" -s "$DEVICE" shell monkey -p edu.microinvest.microinvest_edu -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  echo "приложение запущено; стенд работает, остановка — bash run.sh stop"
+}
+
 case "${1:-start}" in
   start) backend; emulator_up; app ;;
   backend) backend ;;
   phone) backend; phone ;;
+  phone-lite) backend; phone_lite ;;
+  apk-light) light_apk "${API_BASE_URL:-http://127.0.0.1:8080}" ;;
   lite)
     AVD="${AVD_LITE:-microinvest_lite}"
     EMU_FLAGS="-memory 1536 -gpu swiftshader_indirect -no-snapshot-load"
@@ -174,5 +214,5 @@ case "${1:-start}" in
   status)
     bash "$ROOT/scripts/local.sh" status
     [[ -x "$ADB" ]] && "$ADB" devices | tr -d '\r' | sed -n '2,$p' ;;
-  *) sed -n '2,20p' "$0"; exit 1 ;;
+  *) sed -n '2,23p' "$0"; exit 1 ;;
 esac

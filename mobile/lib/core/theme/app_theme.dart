@@ -107,6 +107,14 @@ ThemeData buildTheme(Brightness brightness) {
     textTheme: text,
     scaffoldBackgroundColor: scheme.surface,
     extensions: [app],
+    // Самый дешёвый переход Android (сдвиг + прозрачность, без масштабирования двух экранов
+    // и снимков слоёв), чтобы слабые телефоны не теряли кадры при навигации.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+      },
+    ),
+    splashFactory: InkRipple.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,

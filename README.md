@@ -110,6 +110,10 @@ make local-down                              # остановить оба ст�
 | `make acceptance-local` | `make test-stand && make acceptance` |
 | `CONFIRM=yes bash scripts/local.sh destroy-main` | `make destroy-volumes CONFIRM=yes` |
 
+**Слабый ПК или старый телефон (E8).** `bash run.sh phone-lite` запускает стенд и ставит на телефон, подключённый по USB, быструю AOT-сборку только для ARM: armeabi-v7a — 27 МБ, debug — 190 МБ. Эмулятор не нужен, Gradle останавливается сразу после сборки. `bash run.sh apk-light` только собирает такие APK. Release-APK с R8 занимает 16,5 МБ (armeabi-v7a). Минимальная версия Android — 7.0 (API 24): ниже Flutter не работает.
+
+**Данные биржи (E8).** Подбор бумаг `GET /investment-ideas/purchase` читает открытые котировки MOEX ISS по адресу `MARKET_DATA_URL` (по умолчанию `https://iss.moex.com/iss`; токен не нужен). Данные кэшируются на 10 минут. Если биржа недоступна, сервер до 24 часов отдаёт последние полученные данные, а после этого отвечает 503 `MARKET_DATA_UNAVAILABLE`. Значение `MARKET_DATA_URL=off` отключает биржу: тестовый стенд Docker работает без внешней сети.
+
 Тестовый стенд без Docker: API 127.0.0.1:18080, Rust 127.0.0.1:18081, БД `microinvest_test` пересоздаётся перед каждым прогоном. Остановка, пауза и перезапуск Rust/Go в e2e выполняются через `scripts/local.sh ctl`. Логи — `tmp/local/*.log` (проверяются `make verify-no-secrets`). Эмулятор Android обращается к стенду так же: `http://10.0.2.2:8080`.
 
 ### Пример API

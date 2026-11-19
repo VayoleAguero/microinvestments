@@ -366,3 +366,27 @@
 | `make test-e2e-docker` | 0 | 19 PASS (+`TestE6_CircuitBreaker`): 5 отказов по 502 ms, затем 503 за 1 ms; взносы и обучение работают; после готовности Rust прогноз 200 через 3,8 s; в логах Go есть `calculation_circuit` |
 
 Не запускалось: нагрузочный тест прогнозов в отказе Rust (`scripts/load_test.sh`) после E6.
+
+## E8 — «Куда вложить», подбор бумаг Мосбиржи, курс «Практика инвестирования», яркая тема, лёгкий режим (2026-11-19)
+
+Проверки шли на хосте без Docker. Docker Desktop не запущен, поэтому использовался локальный стенд `scripts/local.sh`: PostgreSQL 16 на хосте, БД `microinvest_test`.
+
+| Команда | Код | Результат |
+|---|---|---|
+| `go run ./cmd/coursegen` | 1 → 0 | первый запуск: запрещённые слова («купите», «покупайте») в уроках, формулировки исправлены; повтор: 3 курса, 12 разделов, 45 уроков |
+| `gofmt -l .`, `go vet ./...` (+`-tags=integration`) | 0 | замечаний нет |
+| `go test -count=1 ./...` | 0 | 13 пакетов ok, включая `ideas` (план, подбор, инварианты «вложено + остаток = сумма», 503/422/404) и `market` (разбор ISS, кэш, устаревшие данные ≤ 24 ч) |
+| `go test -tags live -run TestLivePurchase ./internal/ideas/` | 0 | живой MOEX ISS: 250 000 ₽, 60 мес., умеренный профиль → 5 классов, лесенка ОФЗ из 3 выпусков, 5 акций разных секторов, остаток ≤ 1 ₽ |
+| `make local-test-stand` | 0 | миграции 1–5, `assert_seed: OK` |
+| `go test -tags=integration -p 1 ./...` на стенде | 1 → 0 | первый запуск: `TestCourseShape` и `TestAchievementsAndProgressThroughCourse` ждали 2 курса / 33 урока / 5 общих достижений; ожидания исправлены на 3 / 45 / 6 (E8.6); повтор: все пакеты ok (без `-race`: на хосте нет gcc) |
+| `STAND=local bash scripts/acceptance.sh` | 0 | `ACCEPTANCE OK (шаги 3–14)` за 9 с |
+| `curl` `/investment-ideas`, `/investment-ideas/purchase` на стенде | — | план для цели на 48 мес. → ориентир 14,45 %; подбор на 2 500 000 ₽ → 15 бумаг в 5 классах, вложено 2 499 999,48 ₽, остаток 0,52 ₽; чужая цель → 404, `amount=abc` → 422 (`field: amount`), без токена → 401 |
+| `flutter analyze` / `dart format --set-exit-if-changed` | 0 / 0 | No issues |
+| `flutter test` | 0 | 195 passed (было 182): `invest_test.dart` — 6 сценариев (виджет на главной, план и подбор, смена профиля, 503 биржи, нулевые накопления, переход в расчёт со ставкой); `password_strength_test`; контраст `onBrand`; `/invest` в проверке адаптивности (320×568, 800×360, шрифт 200 %, обе темы) |
+| `bash run.sh apk-light` | 1 → 0 | первый запуск: R8 в profile не видел классы плагинов; R8 оставлен только для release; повтор: armeabi-v7a 27,0 МБ, arm64 29,1 МБ |
+| `flutter build apk --release --split-per-abi` (android-arm, arm64) | 0 | armeabi-v7a 16,5 МБ, arm64 18,9 МБ (общий APK был 54,1 МБ); секретов в APK нет |
+
+НЕ ЗАПУСКАЛОСЬ:
+- интеграционный сценарий `integration_test/app_flow_test.dart` на эмуляторе. В него добавлены шаги 9b («Куда вложить») и 10c (третий курс), а также тёмная тема `/invest`. Лёгкий эмулятор загрузился, но владелец попросил его остановить: ПК сильно тормозил. Прогон — на телефоне по USB: `flutter test integration_test/app_flow_test.dart -d <телефон> --dart-define=API_BASE_URL=http://127.0.0.1:8080` после `adb reverse tcp:8080 tcp:8080`;
+- `make test-e2e-local`, `make lint` (cargo clippy) — Rust в E8 не менялся;
+- Docker-цели (`make test-integration`, `make smoke`): Docker Desktop не запущен.

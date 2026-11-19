@@ -71,6 +71,8 @@ Release подписывается debug-ключом Flutter (учебная с
 
 | Симптом | Причина | Решение |
 |---|---|---|
+| «Данные биржи временно недоступны», `GET /investment-ideas/purchase` → 503 `MARKET_DATA_UNAVAILABLE` | MOEX ISS недоступна более 24 часов (или с самого запуска), либо `MARKET_DATA_URL=off` | проверить `curl -s "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities.json?iss.meta=off&securities=SBER" \| head -c 200`; проверить `MARKET_DATA_URL` в `.env`. Остальной API, включая модельный план `/investment-ideas`, работает без биржи |
+| ПК тормозит при запуске эмулятора | эмулятор и Gradle вместе занимают 4–5 ГБ RAM | `bash run.sh phone-lite`: телефон по USB, без эмулятора, с AOT-сборкой |
 | `Bind for 0.0.0.0:8080 failed: port is already allocated` | порт занят другим процессом | `netstat -ano \| findstr :8080` → остановить процесс, либо поменять левую часть `ports` в `compose.yaml` |
 | `127.0.0.1:5432` занят (`make up-dev`) | локальный PostgreSQL | остановить службу PostgreSQL или не использовать `up-dev` |
 | Flutter/Gradle падают со странными путями | кириллица/пробел в пути или OneDrive | клонировать в ASCII-путь вне OneDrive (`C:\dev\microinvest-edu`) |

@@ -232,6 +232,43 @@ void main() {
     );
     await shot('13_dashboard_final');
 
+    debugPrint('[flow] 9b invest');
+    // 9b. «Куда вложить» (E8): модельный план и подбор бумаг Мосбиржи на 1 500 ₽.
+    // Биржа — внешний сервис: если она недоступна, экран обязан показать ошибку с «Повторить».
+    await tapVisible(find.byKey(const Key('invest-card-rate')));
+    await shot('22_dashboard_invest_card');
+    await go('/invest');
+    await waitFor(find.byKey(const Key('invest-rate')));
+    await shot('23_invest_plan');
+    const down = 'Данные биржи временно недоступны';
+    final market = find.byKey(const Key('invest-amount'));
+    await waitFor(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key == const Key('invest-amount') ||
+            (w is Text && (w.data ?? '').contains(down)),
+      ),
+      timeout: const Duration(seconds: 45),
+    );
+    if (market.evaluate().isNotEmpty) {
+      expect(
+        find.descendant(
+          of: market,
+          matchRoot: true,
+          matching: find.text(rub('1${nbsp}500,00')),
+        ),
+        findsOneWidget,
+      );
+      await tapVisible(find.byKey(const Key('invest-source')));
+      debugPrint('[flow] invest: подбор по данным MOEX');
+    } else {
+      expect(find.textContaining(down), findsOneWidget);
+      debugPrint('[flow] invest: биржа недоступна — показана ошибка');
+    }
+    await shot('24_invest_purchase');
+    await tapVisible(find.byKey(const Key('invest-learn')));
+    await shot('25_invest_sources');
+
     debugPrint('[flow] 10 learning path');
     // 10. Путь курса: 3 урока пройдены, следующий доступен.
     await go('/learning');
@@ -266,6 +303,14 @@ void main() {
     );
     await shot('21_investing_quiz_result');
 
+    debugPrint('[flow] 10c practice course');
+    // 10c. Третий курс (E8) выбирается чипом и показывает свои разделы.
+    await go('/learning');
+    await waitFor(find.byKey(const Key('learning-progress-header')));
+    await tapVisible(find.byKey(const Key('course-investing-practice')));
+    await waitFor(find.text('Раздел 1. Первые шаги инвестора'));
+    await shot('26_course_practice');
+
     debugPrint('[flow] 11 dark theme');
     // 11. Тёмная тема через профиль (выбор хранится на устройстве) и ключевые экраны.
     await go('/profile');
@@ -277,6 +322,7 @@ void main() {
     await shot('15_dark_profile');
     for (final (route, wait, name) in [
       ('/home', const Key('total-contributed'), '16_dark_dashboard'),
+      ('/invest', const Key('invest-rate'), '27_dark_invest'),
       ('/learning', const Key('learning-progress-header'), '17_dark_learning'),
       (
         '/achievements',
