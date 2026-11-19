@@ -78,13 +78,13 @@ func TestAchievementsAndProgressThroughCourse(t *testing.T) {
 	}
 	wantProgress(0, 0)
 
-	// Справочник нового пользователя: 3 за число уроков + 2 за курсы + по одному за раздел, все заблокированы.
+	// Справочник нового пользователя: 3 за число уроков + 3 за курсы + по одному за раздел, все заблокированы.
 	list := s.Do(t, http.MethodGet, achievementsPath, token, nil)
 	if list.Status != http.StatusOK {
 		t.Fatalf("%d %s", list.Status, list.Body)
 	}
 	items := list.JSON(t)["items"].([]any)
-	if len(items) != 5+allUnits {
+	if len(items) != 6+allUnits {
 		t.Fatalf("achievements: %s", list.Body)
 	}
 	for i, it := range items {
