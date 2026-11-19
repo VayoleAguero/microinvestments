@@ -5,6 +5,8 @@ import 'package:microinvest_edu/core/network/json.dart' show ApiPage;
 import 'package:microinvest_edu/features/invest/data/invest_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:microinvest_edu/features/invest/presentation/allocation_bar.dart';
+
 import '../../support/fakes.dart';
 import '../../support/harness.dart';
 
@@ -113,5 +115,47 @@ void main() {
       ),
     );
     expect(rate.controller.text, '13,90');
+  });
+
+  testWidgets('полоса распределения видна: сегменты высотой 14', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AllocationBar(
+            legend: false,
+            slices: [
+              AllocationSlice('ofz', 'ОФЗ', 60),
+              AllocationSlice('stocks', 'Акции', 40),
+            ],
+          ),
+        ),
+      ),
+    );
+    final boxes = tester
+        .widgetList<ColoredBox>(
+          find.descendant(
+            of: find.byType(AllocationBar),
+            matching: find.byType(ColoredBox),
+          ),
+        )
+        .toList();
+    final sizes = [
+      for (final e
+          in find
+              .descendant(
+                of: find.byType(AllocationBar),
+                matching: find.byType(ColoredBox),
+              )
+              .evaluate())
+        (e.renderObject! as RenderBox).size,
+    ];
+    expect(boxes, hasLength(2));
+    expect(
+      sizes.every((s) => s.height == 14 && s.width > 0),
+      isTrue,
+      reason: '$sizes',
+    );
   });
 }

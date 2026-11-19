@@ -111,6 +111,8 @@ grep -rn "Color(0x" mobile/lib --include=*.dart | grep -v "lib/core/theme/"   # 
 
 ## 9. Скриншоты
 
+Актуальные (E8): `docs/screenshots/app/` — 36 экранов всех разделов, обе темы, без эмулятора; индекс и команда пересъёмки — в `docs/screenshots/app/README.md`.
+
 Снимает интеграционный тест на эмуляторе (`mobile/integration_test/app_flow_test.dart`), собирает `scripts/extract-screenshots.sh` в `docs/screenshots/`:
 
 | Светлая тема | Тёмная тема |

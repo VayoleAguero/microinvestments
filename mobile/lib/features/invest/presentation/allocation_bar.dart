@@ -38,7 +38,10 @@ class AllocationBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.chip),
             child: SizedBox(
               height: 14,
+              // stretch обязателен: без него ColoredBox без потомка получает высоту 0 и полоса
+              // не видна (найдено на скриншотах E8).
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (i, s) in visible.indexed) ...[
                     if (i > 0) const SizedBox(width: 2),

@@ -1,0 +1,77 @@
+{
+  "items": [
+    {
+      "id": "06ac48c6-fc8a-48bb-af9f-9638b259ca0b",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "12500.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:13Z"
+    },
+    {
+      "id": "bef6b16f-ee9e-4ebc-b9ba-70bfbc548057",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "15000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:12Z"
+    },
+    {
+      "id": "89bc0182-a0b2-4120-b8dc-8745d3e92b80",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "12500.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:12Z"
+    },
+    {
+      "id": "2ac825bf-2e79-4ab5-8353-453c190af9c9",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "10000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:11Z"
+    },
+    {
+      "id": "ce184997-b7a8-4e5c-ace6-20e11028d334",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "30000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:11Z"
+    },
+    {
+      "id": "2c829dee-6956-42c6-8ac8-599268850267",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "10000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:11Z"
+    },
+    {
+      "id": "a401e10b-71f2-48a5-ad59-0ea1d49636f1",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "12500.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:10Z"
+    },
+    {
+      "id": "1157011e-3b7b-4f50-b7ab-88b021b21e27",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "10000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:10Z"
+    },
+    {
+      "id": "04e65f2f-f0e6-4a87-8547-73c2637896f8",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "25000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:09Z"
+    },
+    {
+      "id": "93ddb121-bb2d-4247-b507-7a2e8eeb890c",
+      "portfolio_id": "5acd08b1-de83-43c4-a190-c18851fce3ea",
+      "amount": "50000.00",
+      "operation_type": "CONTRIBUTION",
+      "created_at": "2026-11-19T09:48:09Z"
+    }
+  ],
+  "limit": 20,
+  "offset": 0,
+  "has_more": false
+}

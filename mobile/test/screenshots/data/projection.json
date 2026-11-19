@@ -1,0 +1,256 @@
+{
+  "initial_amount": "187500.00",
+  "periodic_contribution": "10000.00",
+  "months": 48,
+  "annual_rate_percent": "14.4500",
+  "total_contributed": "667500.00",
+  "estimated_final_value": "977761.75",
+  "points": [
+    {
+      "month": 0,
+      "total_contributed": "187500.00",
+      "estimated_value": "187500.00"
+    },
+    {
+      "month": 1,
+      "total_contributed": "197500.00",
+      "estimated_value": "199757.81"
+    },
+    {
+      "month": 2,
+      "total_contributed": "207500.00",
+      "estimated_value": "212163.23"
+    },
+    {
+      "month": 3,
+      "total_contributed": "217500.00",
+      "estimated_value": "224718.03"
+    },
+    {
+      "month": 4,
+      "total_contributed": "227500.00",
+      "estimated_value": "237424.01"
+    },
+    {
+      "month": 5,
+      "total_contributed": "237500.00",
+      "estimated_value": "250282.99"
+    },
+    {
+      "month": 6,
+      "total_contributed": "247500.00",
+      "estimated_value": "263296.81"
+    },
+    {
+      "month": 7,
+      "total_contributed": "257500.00",
+      "estimated_value": "276467.35"
+    },
+    {
+      "month": 8,
+      "total_contributed": "267500.00",
+      "estimated_value": "289796.47"
+    },
+    {
+      "month": 9,
+      "total_contributed": "277500.00",
+      "estimated_value": "303286.11"
+    },
+    {
+      "month": 10,
+      "total_contributed": "287500.00",
+      "estimated_value": "316938.18"
+    },
+    {
+      "month": 11,
+      "total_contributed": "297500.00",
+      "estimated_value": "330754.64"
+    },
+    {
+      "month": 12,
+      "total_contributed": "307500.00",
+      "estimated_value": "344737.48"
+    },
+    {
+      "month": 13,
+      "total_contributed": "317500.00",
+      "estimated_value": "358888.69"
+    },
+    {
+      "month": 14,
+      "total_contributed": "327500.00",
+      "estimated_value": "373210.31"
+    },
+    {
+      "month": 15,
+      "total_contributed": "337500.00",
+      "estimated_value": "387704.38"
+    },
+    {
+      "month": 16,
+      "total_contributed": "347500.00",
+      "estimated_value": "402372.99"
+    },
+    {
+      "month": 17,
+      "total_contributed": "357500.00",
+      "estimated_value": "417218.23"
+    },
+    {
+      "month": 18,
+      "total_contributed": "367500.00",
+      "estimated_value": "432242.23"
+    },
+    {
+      "month": 19,
+      "total_contributed": "377500.00",
+      "estimated_value": "447447.15"
+    },
+    {
+      "month": 20,
+      "total_contributed": "387500.00",
+      "estimated_value": "462835.16"
+    },
+    {
+      "month": 21,
+      "total_contributed": "397500.00",
+      "estimated_value": "478408.47"
+    },
+    {
+      "month": 22,
+      "total_contributed": "407500.00",
+      "estimated_value": "494169.30"
+    },
+    {
+      "month": 23,
+      "total_contributed": "417500.00",
+      "estimated_value": "510119.92"
+    },
+    {
+      "month": 24,
+      "total_contributed": "427500.00",
+      "estimated_value": "526262.62"
+    },
+    {
+      "month": 25,
+      "total_contributed": "437500.00",
+      "estimated_value": "542599.70"
+    },
+    {
+      "month": 26,
+      "total_contributed": "447500.00",
+      "estimated_value": "559133.50"
+    },
+    {
+      "month": 27,
+      "total_contributed": "457500.00",
+      "estimated_value": "575866.40"
+    },
+    {
+      "month": 28,
+      "total_contributed": "467500.00",
+      "estimated_value": "592800.79"
+    },
+    {
+      "month": 29,
+      "total_contributed": "477500.00",
+      "estimated_value": "609939.10"
+    },
+    {
+      "month": 30,
+      "total_contributed": "487500.00",
+      "estimated_value": "627283.79"
+    },
+    {
+      "month": 31,
+      "total_contributed": "497500.00",
+      "estimated_value": "644837.33"
+    },
+    {
+      "month": 32,
+      "total_contributed": "507500.00",
+      "estimated_value": "662602.24"
+    },
+    {
+      "month": 33,
+      "total_contributed": "517500.00",
+      "estimated_value": "680581.08"
+    },
+    {
+      "month": 34,
+      "total_contributed": "527500.00",
+      "estimated_value": "698776.41"
+    },
+    {
+      "month": 35,
+      "total_contributed": "537500.00",
+      "estimated_value": "717190.84"
+    },
+    {
+      "month": 36,
+      "total_contributed": "547500.00",
+      "estimated_value": "735827.02"
+    },
+    {
+      "month": 37,
+      "total_contributed": "557500.00",
+      "estimated_value": "754687.60"
+    },
+    {
+      "month": 38,
+      "total_contributed": "567500.00",
+      "estimated_value": "773775.30"
+    },
+    {
+      "month": 39,
+      "total_contributed": "577500.00",
+      "estimated_value": "793092.84"
+    },
+    {
+      "month": 40,
+      "total_contributed": "587500.00",
+      "estimated_value": "812643.00"
+    },
+    {
+      "month": 41,
+      "total_contributed": "597500.00",
+      "estimated_value": "832428.58"
+    },
+    {
+      "month": 42,
+      "total_contributed": "607500.00",
+      "estimated_value": "852452.40"
+    },
+    {
+      "month": 43,
+      "total_contributed": "617500.00",
+      "estimated_value": "872717.35"
+    },
+    {
+      "month": 44,
+      "total_contributed": "627500.00",
+      "estimated_value": "893226.32"
+    },
+    {
+      "month": 45,
+      "total_contributed": "637500.00",
+      "estimated_value": "913982.26"
+    },
+    {
+      "month": 46,
+      "total_contributed": "647500.00",
+      "estimated_value": "934988.13"
+    },
+    {
+      "month": 47,
+      "total_contributed": "657500.00",
+      "estimated_value": "956246.94"
+    },
+    {
+      "month": 48,
+      "total_contributed": "667500.00",
+      "estimated_value": "977761.75"
+    }
+  ],
+  "disclaimer": "Учебный сценарий, а не гарантия доходности"
+}

@@ -1,0 +1,133 @@
+{
+  "items": [
+    {
+      "code": "COURSE_COMPLETED",
+      "title": "Курс пройден",
+      "description": "Успешно пройдены все уроки курса финансовой грамотности.",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "COURSE_COMPLETED_INVESTING_MASTERS",
+      "title": "Уроки великих инвесторов",
+      "description": "Пройдены все уроки курса «Инвестирование: уроки великих инвесторов».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "COURSE_COMPLETED_INVESTING_PRACTICE",
+      "title": "Инвестор-практик",
+      "description": "Пройдены все уроки курса «Практика инвестирования».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "FIRST_LESSON_PASSED",
+      "title": "Первый урок пройден",
+      "description": "Успешно пройден тест первого учебного модуля.",
+      "unlocked": true,
+      "earned_at": "2026-11-19T09:48:13Z"
+    },
+    {
+      "code": "HALF_COURSE",
+      "title": "Половина пути",
+      "description": "Пройдены тесты девяти разных уроков.",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "THREE_LESSONS_PASSED",
+      "title": "Три урока пройдены",
+      "description": "Успешно пройдены тесты трёх разных учебных модулей.",
+      "unlocked": true,
+      "earned_at": "2026-11-19T09:48:14Z"
+    },
+    {
+      "code": "UNIT_COMPLETED_BANK_INTEREST_INFLATION",
+      "title": "Знаток процентов",
+      "description": "Пройдены все уроки раздела «Банк, проценты и инфляция».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_BUILDING_PORTFOLIO",
+      "title": "Свой портфель",
+      "description": "Пройдены все уроки раздела «Собираем портфель».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_BUSINESS_LENS",
+      "title": "Смотрю на бизнес",
+      "description": "Пройдены все уроки раздела «Как смотреть на бизнес».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_CREDIT_WITHOUT_TRAPS",
+      "title": "Без долговых ловушек",
+      "description": "Пройдены все уроки раздела «Кредиты без ловушек».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_FIRST_STEPS_INVESTOR",
+      "title": "Счёт открыт — в теории",
+      "description": "Пройдены все уроки раздела «Первые шаги инвестора».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_INVESTING_BASICS",
+      "title": "Начинающий инвестор",
+      "description": "Пройдены все уроки раздела «Основы инвестирования».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_INVESTMENT_INSTRUMENTS",
+      "title": "Знаток инструментов",
+      "description": "Пройдены все уроки раздела «Инструменты: от вклада до акций».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_INVESTOR_MINDSET",
+      "title": "Думаю как инвестор",
+      "description": "Пройдены все уроки раздела «Мышление инвестора».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_MONEY_BASICS",
+      "title": "Деньги под контролем",
+      "description": "Пройдены все уроки раздела «Деньги под контролем».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_PRIVATE_INVESTOR_STRATEGY",
+      "title": "Свои правила",
+      "description": "Пройдены все уроки раздела «Стратегия частного инвестора».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_PROTECTION_AND_TAXES",
+      "title": "Финансовый щит",
+      "description": "Пройдены все уроки раздела «Защита и налоги».",
+      "unlocked": false,
+      "earned_at": null
+    },
+    {
+      "code": "UNIT_COMPLETED_TIME_AND_BEHAVIOR",
+      "title": "Терпение и хладнокровие",
+      "description": "Пройдены все уроки раздела «Время и поведение».",
+      "unlocked": false,
+      "earned_at": null
+    }
+  ],
+  "limit": 100,
+  "offset": 0,
+  "has_more": false
+}
