@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/application/session.dart';
 import '../../features/auth/data/auth_repository.dart';
+import 'not_found_screen.dart';
 import 'routes.dart';
 
 /// Маршруты, доступные без входа.
@@ -56,5 +57,6 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) =>
         sessionRedirect(ref.read(sessionProvider), state.uri),
     routes: appRoutes,
+    errorBuilder: (_, _) => const NotFoundScreen(),
   );
 });
