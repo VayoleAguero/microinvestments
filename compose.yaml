@@ -54,6 +54,7 @@ services:
     environment:
       # Внутренний адрес Rust по имени сервиса (перекрывает значение из .env)
       CALCULATION_URL: http://calculation-rust:8081
+      MARKET_DATA_URL: ${MARKET_DATA_URL:-https://iss.moex.com/iss}
     ports:
       - "8080:8080"   # единственный сервис, доступный снаружи
     depends_on:

@@ -116,6 +116,7 @@ func TestOpenAPIOperationsAreServed(t *testing.T) {
 		Learning:     &learning.Handler{},
 		Achievements: &achievements.Handler{},
 		Ideas:        &ideas.Handler{},
+		Purchase:     &ideas.PurchaseHandler{},
 	})
 	const id = "00000000-0000-4000-8000-000000000001"
 	for _, op := range openAPIOperations(t) {

@@ -149,11 +149,13 @@ type Source struct {
 
 // Market — справочные рыночные данные на дату AsOf.
 type Market struct {
-	AsOf           string       `json:"as_of"`
-	KeyRatePercent string       `json:"key_rate_percent"`
-	Summary        string       `json:"summary"`
-	Sources        []Source     `json:"sources"`
-	Instruments    []Instrument `json:"instruments"`
+	AsOf           string   `json:"as_of"`
+	KeyRatePercent string   `json:"key_rate_percent"`
+	Summary        string   `json:"summary"`
+	Sources        []Source `json:"sources"`
+	// Funds — биржевые фонды по классам (тикеры MOEX) для подбора покупок (E8).
+	Funds       map[string][]string `json:"funds"`
+	Instruments []Instrument        `json:"instruments"`
 
 	byCode map[string]*Instrument
 }
@@ -185,6 +187,11 @@ func parseMarket(raw []byte) (*Market, error) {
 	for _, s := range m.Sources {
 		if !strings.HasPrefix(s.URL, "https://") || s.Title == "" {
 			return nil, fmt.Errorf("market reference: bad source %q", s.URL)
+		}
+	}
+	for class, list := range m.Funds {
+		if len(list) == 0 {
+			return nil, fmt.Errorf("market reference: no funds for %s", class)
 		}
 	}
 	m.byCode = make(map[string]*Instrument, len(m.Instruments))

@@ -48,6 +48,8 @@ func statusAndCode(k apperr.Kind) (int, string) {
 		return http.StatusUnprocessableEntity, "OUT_OF_RANGE"
 	case apperr.KindCalculationUnavailable:
 		return http.StatusServiceUnavailable, "CALCULATION_UNAVAILABLE"
+	case apperr.KindMarketUnavailable:
+		return http.StatusServiceUnavailable, "MARKET_DATA_UNAVAILABLE"
 	case apperr.KindModuleLocked:
 		return http.StatusConflict, "MODULE_LOCKED"
 	case apperr.KindBadGateway:

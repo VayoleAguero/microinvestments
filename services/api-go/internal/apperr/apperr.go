@@ -25,6 +25,7 @@ const (
 	KindCalculationUnavailable
 	KindBadGateway
 	KindModuleLocked
+	KindMarketUnavailable
 )
 
 // Error — прикладная ошибка с безопасным для клиента сообщением.
@@ -115,6 +116,11 @@ func BadGateway(cause error) *Error {
 // Internal оборачивает неожиданную ошибку; клиент увидит только общий текст.
 func Internal(cause error) *Error {
 	return &Error{Kind: KindInternal, Message: "Внутренняя ошибка", Cause: cause}
+}
+
+// MarketUnavailable — биржевые данные недоступны (E8): касается только подбора покупок.
+func MarketUnavailable(cause error) *Error {
+	return &Error{Kind: KindMarketUnavailable, Message: "Данные биржи временно недоступны, попробуйте позже", Cause: cause}
 }
 
 // ModuleLocked — учебный модуль заблокирован: предыдущий урок курса ещё не пройден.

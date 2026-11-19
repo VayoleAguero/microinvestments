@@ -423,6 +423,55 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/v1/investment-ideas/purchase:
+    get:
+      tags: [ideas]
+      summary: Подбор конкретных бумаг Московской биржи на сумму накоплений (E8)
+      description: |
+        Go берёт живые котировки MOEX ISS (фонды и акции TQBR, ОФЗ TQOB, веса индекса IMOEX; кэш 10 минут,
+        при недоступности биржи — последний снимок не старше суток с `source.stale = true`) и раскладывает сумму
+        по модельному плану целыми лотами. Диверсификация: от 20 000 ₽ в классе — два фонда разных управляющих
+        компаний; от 60 000 ₽ на акции — индексный фонд и лидеры разных секторов индекса (не больше одной бумаги на
+        сектор); ОФЗ — «лесенка» до 3 выпусков с погашением до срока цели. Остаток — в фонд денежного рынка.
+        Сумма — `amount` или текущие виртуальные накопления пользователя. Покупки не совершаются.
+        Расчётный сервис не вызывается; отказ биржи → `503 MARKET_DATA_UNAVAILABLE` только у этого маршрута.
+      operationId: getInvestmentPurchase
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: goal_id
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: months
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 600, default: 36 }
+        - name: risk
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/RiskProfile' }
+        - name: amount
+          in: query
+          required: false
+          description: Сумма подбора; без параметра — сумма всех виртуальных взносов пользователя.
+          schema: { $ref: '#/components/schemas/Money' }
+      responses:
+        '200':
+          description: Подбор выполнен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvestmentPurchaseResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503':
+          description: Данные биржи недоступны и нет снимка не старше суток
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { code: MARKET_DATA_UNAVAILABLE, message: 'Данные биржи временно недоступны, попробуйте позже', request_id: 00000000-0000-4000-8000-000000000001 } }
+
   /api/v1/learning/modules:
     get:
       tags: [learning]
@@ -1022,6 +1071,74 @@ components:
                   title: { type: string }
                   url: { type: string, format: uri }
         learn_course_slug: { type: string, example: investing-practice }
+        disclaimer: { type: string }
+
+    PurchaseOrder:
+      type: object
+      required: [class, class_title, kind, secid, name, lots, lot_size, lot_price, cost, yield_percent, maturity_date, sector, reason]
+      additionalProperties: false
+      properties:
+        class: { type: string, enum: [deposit, money_market, ofz, corp_bonds, stocks, gold] }
+        class_title: { type: string }
+        kind: { type: string, enum: [deposit, fund, share, bond] }
+        secid: { type: ['string', 'null'], description: 'Код бумаги на Мосбирже; null у вклада' }
+        name: { type: string }
+        lots: { type: integer, minimum: 0 }
+        lot_size: { type: integer, minimum: 0 }
+        lot_price:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyOut'
+            - type: 'null'
+        cost: { $ref: '#/components/schemas/MoneyOut' }
+        yield_percent: { type: ['string', 'null'], description: 'Доходность ОФЗ к погашению' }
+        maturity_date: { type: ['string', 'null'], format: date }
+        sector: { type: ['string', 'null'] }
+        reason: { type: string }
+    InvestmentPurchaseResponse:
+      type: object
+      required: [amount, amount_source, goal, risk_profile, horizon_months, horizon_label, expected_annual_rate_percent, orders, classes, invested, cash_left, notes, source, disclaimer]
+      additionalProperties: false
+      properties:
+        amount: { $ref: '#/components/schemas/MoneyOut' }
+        amount_source: { type: string, enum: [portfolio, query] }
+        goal:
+          oneOf:
+            - type: object
+              required: [id, title]
+              additionalProperties: false
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                title: { type: string }
+            - type: 'null'
+        risk_profile: { $ref: '#/components/schemas/RiskProfile' }
+        horizon_months: { type: integer }
+        horizon_label: { type: string }
+        expected_annual_rate_percent: { $ref: '#/components/schemas/RatePercent2' }
+        orders: { type: array, items: { $ref: '#/components/schemas/PurchaseOrder' } }
+        classes:
+          type: array
+          items:
+            type: object
+            required: [class, title, target_percent, target_amount, actual_amount]
+            additionalProperties: false
+            properties:
+              class: { type: string }
+              title: { type: string }
+              target_percent: { type: integer, minimum: 0, maximum: 100 }
+              target_amount: { $ref: '#/components/schemas/MoneyOut' }
+              actual_amount: { $ref: '#/components/schemas/MoneyOut' }
+        invested: { $ref: '#/components/schemas/MoneyOut', description: 'invested + cash_left = amount' }
+        cash_left: { $ref: '#/components/schemas/MoneyOut' }
+        notes: { type: array, items: { type: string } }
+        source:
+          type: object
+          required: [name, url, fetched_at, stale]
+          additionalProperties: false
+          properties:
+            name: { type: string }
+            url: { type: string, format: uri }
+            fetched_at: { type: string }
+            stale: { type: boolean }
         disclaimer: { type: string }
 
     ModuleStatus:

@@ -27,6 +27,8 @@ type Config struct {
 	JWTAudience    string
 	JWTTTL         time.Duration
 	CalculationURL string
+	// MarketDataURL — базовый адрес MOEX ISS (E8); "off" отключает биржевые данные.
+	MarketDataURL  string
 	PassPercent    int
 	AuthRatePerMin int
 	Argon2         Argon2Params
@@ -42,6 +44,12 @@ type Argon2Params struct {
 
 // LookupFunc абстрагирует os.LookupEnv для тестов.
 type LookupFunc func(string) (string, bool)
+
+// Биржевые данные (E8).
+const (
+	DefaultMarketDataURL = "https://iss.moex.com/iss"
+	MarketDataOff        = "off"
+)
 
 // Load читает конфигурацию из окружения процесса.
 func Load() (Config, error) { return LoadFrom(os.LookupEnv) }
@@ -79,6 +87,7 @@ func LoadFrom(lookup LookupFunc) (Config, error) {
 		JWTIssuer:      required("JWT_ISSUER"),
 		JWTAudience:    required("JWT_AUDIENCE"),
 		CalculationURL: required("CALCULATION_URL"),
+		MarketDataURL:  get("MARKET_DATA_URL", DefaultMarketDataURL),
 		PassPercent:    intVal("PASS_PERCENT", 60, 1, 100),
 		AuthRatePerMin: intVal("RATE_LIMIT_AUTH_PER_MIN", 5, 1, 1000),
 		LogLevel:       get("LOG_LEVEL", "info"),
@@ -119,6 +128,15 @@ func LoadFrom(lookup LookupFunc) (Config, error) {
 			errs = append(errs, errors.New("CALCULATION_URL must be an absolute http(s) URL"))
 		} else {
 			c.CalculationURL = strings.TrimRight(c.CalculationURL, "/")
+		}
+	}
+
+	if c.MarketDataURL != MarketDataOff {
+		u, err := url.Parse(c.MarketDataURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, errors.New("MARKET_DATA_URL must be an absolute http(s) URL or off"))
+		} else {
+			c.MarketDataURL = strings.TrimRight(c.MarketDataURL, "/")
 		}
 	}
 

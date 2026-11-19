@@ -13,6 +13,7 @@ import (
 	"microinvest/api/internal/health"
 	"microinvest/api/internal/ideas"
 	"microinvest/api/internal/learning"
+	marketdata "microinvest/api/internal/market"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
 	"microinvest/api/internal/repository"
@@ -47,6 +48,12 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 	if err != nil {
 		return Deps{}, err
 	}
+	// Биржевые данные (E8) нужны только подбору покупок; их отказ даёт 503 лишь этому маршруту.
+	var marketSource ideas.MarketSource
+	if cfg.MarketDataURL != config.MarketDataOff {
+		marketSource = marketdata.NewClient(cfg.MarketDataURL, market.FundTickers())
+	}
+	portfolioRepo := portfolios.NewRepository(db)
 	calc := calculation.NewClient(cfg.CalculationURL)
 	return Deps{
 		// Готовность определяет только PostgreSQL; расчётный сервис показывается информационно.
@@ -56,11 +63,12 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Users:  users.NewHandler(userRepo),
 		Goals:  goals.NewHandler(goals.NewService(goalRepo)),
 
-		Portfolios:   portfolios.NewHandler(portfolios.NewRepository(db)),
+		Portfolios:   portfolios.NewHandler(portfolioRepo),
 		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
 		Projections:  projections.NewHandler(projections.NewService(calculation.NewBreaker(calc), goalRepo)),
 		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, cfg.PassPercent)),
 		Achievements: achievements.NewHandler(awarder),
 		Ideas:        ideas.NewHandler(market, goalRepo),
+		Purchase:     ideas.NewPurchaseHandler(market, marketSource, goalRepo, portfolioRepo),
 	}, nil
 }

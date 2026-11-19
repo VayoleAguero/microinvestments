@@ -9,6 +9,13 @@
     {"title": "Банк России — справочник участников финансового рынка", "url": "https://www.cbr.ru/fmp_check/"},
     {"title": "АСВ — страхование вкладов", "url": "https://www.asv.org.ru/insurance/"}
   ],
+  "funds": {
+    "money_market": ["LQDT", "AKMM", "SBMM", "TMON", "BCSD"],
+    "ofz": ["SBGB", "TOFZ"],
+    "corp_bonds": ["SBRB", "OBLG", "TBRU"],
+    "stocks": ["EQMX", "TMOS", "SBMX"],
+    "gold": ["GOLD", "AKGD", "SBGD", "TGLD"]
+  },
   "instruments": [
     {
       "code": "deposit",

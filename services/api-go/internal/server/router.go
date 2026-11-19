@@ -32,6 +32,7 @@ type Deps struct {
 	Learning     *learning.Handler
 	Achievements *achievements.Handler
 	Ideas        *ideas.Handler
+	Purchase     *ideas.PurchaseHandler
 }
 
 // NewHandler возвращает корневой обработчик: RequestID → Recover → Logging → SecurityHeaders → mux.
@@ -87,6 +88,9 @@ func NewHandler(d Deps) http.Handler {
 
 	if d.Ideas != nil && private != nil {
 		private("GET /api/v1/investment-ideas", d.Ideas.Get)
+	}
+	if d.Purchase != nil && private != nil {
+		private("GET /api/v1/investment-ideas/purchase", d.Purchase.Get)
 	}
 
 	// Всё неизвестное — 404 в едином формате ошибок.

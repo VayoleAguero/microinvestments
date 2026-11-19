@@ -68,6 +68,7 @@ func Config(dsn string) config.Config {
 		JWTAudience:    "microinvest-mobile",
 		JWTTTL:         15 * time.Minute,
 		CalculationURL: "http://127.0.0.1:1",
+		MarketDataURL:  config.MarketDataOff, // интеграционные тесты не ходят в интернет
 		PassPercent:    60,
 		AuthRatePerMin: 1000,
 		Argon2:         config.Argon2Params{MemoryKiB: 1024, Time: 1, Threads: 1},

@@ -65,6 +65,7 @@ services:
       JWT_AUDIENCE: microinvest-mobile
       JWT_TTL: 15m
       CALCULATION_URL: http://calculation-rust:8081
+      MARKET_DATA_URL: "off"
       PASS_PERCENT: "60"
       RATE_LIMIT_AUTH_PER_MIN: "5"
       ARGON2_MEMORY_KIB: "19456"
