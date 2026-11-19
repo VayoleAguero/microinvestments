@@ -15,7 +15,17 @@ final _maxInitial = Money.fromApi('1000000000.00');
 final _maxPeriodic = Money.fromApi('1000000.00');
 
 class ProjectionFormScreen extends ConsumerStatefulWidget {
-  const ProjectionFormScreen({super.key});
+  const ProjectionFormScreen({
+    super.key,
+    this.initialRate,
+    this.initialGoalId,
+    this.initialAmount,
+  });
+
+  /// Подстановка из «Куда вложить» (E8): ставка плана, цель и текущие накопления.
+  final String? initialRate;
+  final String? initialGoalId;
+  final String? initialAmount;
 
   @override
   ConsumerState<ProjectionFormScreen> createState() =>
@@ -29,6 +39,16 @@ class _ProjectionFormScreenState extends ConsumerState<ProjectionFormScreen> {
   final _months = TextEditingController(text: '12');
   final _rate = TextEditingController(text: '6');
   String? _goalId;
+  bool _goalPrefilled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final rate = Rate.tryParseInput(widget.initialRate ?? '');
+    if (rate != null) _rate.text = widget.initialRate!.replaceFirst('.', ',');
+    final initial = Money.tryParseInput(widget.initialAmount ?? '');
+    if (initial != null) _initial.text = initial.value;
+  }
 
   @override
   void dispose() {
@@ -69,6 +89,15 @@ class _ProjectionFormScreenState extends ConsumerState<ProjectionFormScreen> {
         ? apiError!.userMessage
         : null;
     final goals = ref.watch(goalsProvider).value ?? const <Goal>[];
+    if (!_goalPrefilled && widget.initialGoalId != null && goals.isNotEmpty) {
+      _goalPrefilled = true;
+      final g = goals.where((g) => g.id == widget.initialGoalId).firstOrNull;
+      if (g != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _applyGoal(g);
+        });
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Расчётный сценарий')),
@@ -82,6 +111,7 @@ class _ProjectionFormScreenState extends ConsumerState<ProjectionFormScreen> {
               const SizedBox(height: 16),
               if (goals.isNotEmpty) ...[
                 DropdownButtonFormField<String?>(
+                  key: ValueKey('projection-goal-$_goalId'),
                   isExpanded: true,
                   initialValue: _goalId,
                   decoration: const InputDecoration(

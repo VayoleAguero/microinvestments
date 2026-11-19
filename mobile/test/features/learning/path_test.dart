@@ -37,7 +37,7 @@ void main() {
     final app = SignedIn();
     when(() => app.learning.course()).thenAnswer((_) async => course);
     when(() => app.learning.progress())
-        .thenAnswer((_) async => const LearningProgress(3, 1, 33));
+        .thenAnswer((_) async => const LearningProgress(3, 1, 45));
     await app.pump(tester);
     await goTo(tester, '/learning');
 

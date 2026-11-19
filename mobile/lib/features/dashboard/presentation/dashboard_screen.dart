@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/money/money.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/amount_text.dart';
 import '../../../core/widgets/app_card.dart';
@@ -10,6 +11,8 @@ import '../../../core/widgets/async_section.dart';
 import '../../../core/widgets/disclaimer_banner.dart';
 import '../../../core/widgets/progress_ring.dart';
 import '../../goals/data/goals_repository.dart';
+import '../../invest/data/invest_repository.dart';
+import '../../invest/presentation/allocation_bar.dart';
 import '../../learning/data/learning_repository.dart';
 import '../../portfolio/data/portfolio_repository.dart';
 
@@ -32,7 +35,8 @@ class DashboardScreen extends ConsumerWidget {
         ..invalidate(goalsProvider)
         ..invalidate(progressProvider)
         ..invalidate(coursesProvider)
-        ..invalidate(continueCourseProvider);
+        ..invalidate(continueCourseProvider)
+        ..invalidate(investPlanProvider);
       try {
         await ref.read(portfolioProvider.future);
       } on Object {
@@ -55,7 +59,7 @@ class DashboardScreen extends ConsumerWidget {
             Text('Здравствуйте!', style: text.headlineSmall),
             const SizedBox(height: Space.xs),
             Text(
-              'Учимся копить и планировать — без реальных денег.',
+              'Пусть накопления работают — учимся инвестировать без риска.',
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: Space.l),
@@ -67,7 +71,7 @@ class DashboardScreen extends ConsumerWidget {
                 data: (p) => _PortfolioBody(portfolio: p),
               ),
             ),
-            const SizedBox(height: Space.xs),
+            const _InvestIdeasCard(),
             const _ContinueLearning(),
             AppCard(
               child: Column(
@@ -149,7 +153,7 @@ class _CardTitle extends StatelessWidget {
   );
 }
 
-/// Крупная карточка портфеля на primaryContainer с бейджем «Учебный».
+/// Крупная карточка накоплений: яркий градиент бренда, тёмный текст, бейдж «Учебный».
 class _PortfolioHero extends StatelessWidget {
   const _PortfolioHero({required this.child});
 
@@ -157,11 +161,14 @@ class _PortfolioHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AppCard(
-      color: scheme.primaryContainer,
-      borderColor: scheme.primaryContainer,
+    final app = AppColors.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: Space.m),
       padding: const EdgeInsets.all(Space.xl),
+      decoration: BoxDecoration(
+        gradient: app.brandGradient,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -169,9 +176,9 @@ class _PortfolioHero extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Виртуальные средства',
+                  'Мои накопления',
                   style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: scheme.onPrimaryContainer),
+                      ?.copyWith(color: app.onBrand),
                 ),
               ),
               const EduBadge(),
@@ -192,24 +199,22 @@ class _PortfolioBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final app = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final on = app.onBrand;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Внесено виртуально',
-          style: text.labelLarge?.copyWith(color: scheme.onPrimaryContainer),
-        ),
+        Text('Внесено виртуально', style: text.labelLarge?.copyWith(color: on)),
         AmountText(
           portfolio.totalContributed,
           key: const Key('total-contributed'),
           semanticsPrefix: 'Внесено виртуально',
-          style: text.displaySmall?.copyWith(color: scheme.onPrimaryContainer),
+          style: text.displaySmall?.copyWith(color: on),
         ),
         Text(
           'Операций: ${portfolio.transactionCount}',
-          style: text.bodyMedium?.copyWith(color: scheme.onPrimaryContainer),
+          style: text.bodyMedium?.copyWith(color: on),
         ),
         const SizedBox(height: Space.l),
         Wrap(
@@ -217,21 +222,88 @@ class _PortfolioBody extends StatelessWidget {
           runSpacing: Space.s,
           children: [
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: on,
+                foregroundColor: app.brandEnd,
+              ),
               icon: const Icon(Icons.add_rounded),
               onPressed: () => context.push('/portfolio/contribute'),
               label: const Text('Добавить взнос'),
             ),
             TextButton(
+              style: TextButton.styleFrom(foregroundColor: on),
               onPressed: () => context.push('/portfolio'),
               child: const Text('Портфель'),
             ),
             TextButton(
+              style: TextButton.styleFrom(foregroundColor: on),
               onPressed: () => context.push('/portfolio/history'),
               child: const Text('История'),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+/// «Куда вложить накопления» (E8): доли модельного плана и переход к подбору бумаг.
+class _InvestIdeasCard extends ConsumerWidget {
+  const _InvestIdeasCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plan = ref.watch(investPlanProvider);
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return AppCard(
+      key: const Key('invest-card'),
+      onTap: () => context.push('/invest'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _CardTitle('Куда вложить накопления', Icons.pie_chart_rounded),
+          AsyncSection(
+            compact: true,
+            value: plan,
+            onRetry: () => ref.invalidate(investPlanProvider),
+            data: (p) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.goalTitle == null
+                      ? 'Учебный план на ${p.horizonLabel}'
+                      : 'Для цели «${p.goalTitle}» · ${p.horizonLabel}',
+                  style: text.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: Space.xs),
+                Text(
+                  'Ориентир ≈ ${p.expectedRate.replaceFirst('.', ',')} % годовых '
+                  '· профиль «${p.risk.label.toLowerCase()}»',
+                  key: const Key('invest-card-rate'),
+                  style: text.titleSmall,
+                ),
+                const SizedBox(height: Space.m),
+                AllocationBar(
+                  slices: [
+                    for (final a in p.allocations)
+                      AllocationSlice(a.code, a.title, a.sharePercent),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Space.m),
+          FilledButton.icon(
+            key: const Key('invest-open'),
+            icon: const Icon(Icons.auto_graph_rounded),
+            onPressed: () => context.push('/invest'),
+            label: const Text('Что купить на мои накопления'),
+          ),
+        ],
+      ),
     );
   }
 }

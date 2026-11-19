@@ -3,7 +3,9 @@ import 'package:flutter/animation.dart';
 /// Дизайн-токены (E3, docs/DESIGN.md). Литералы цветов допустимы только в `core/theme/`.
 abstract final class Palette {
   // Светлая тема.
-  static const primary = Color(0xFF007A37); // чистый зелёный без бирюзы (E8): текст и ссылки, контраст ≥ 4,5:1
+  static const primary = Color(
+    0xFF007A37,
+  ); // чистый зелёный без бирюзы (E8): текст и ссылки, контраст ≥ 4,5:1
   static const onPrimary = Color(0xFFFFFFFF);
   static const primaryContainer = Color(0xFFB9F6CA); // яркая мята
   static const onPrimaryContainer = Color(0xFF00210E);
@@ -84,3 +86,25 @@ abstract final class Motion {
 }
 
 const fontFamily = 'Manrope';
+
+/// Цвета классов активов на диаграммах распределения (E8). Различимы в обеих темах;
+/// подписи всегда дублируются текстом и процентом, цвет — не единственный носитель смысла.
+abstract final class AssetColors {
+  static const deposit = Color(0xFF90A4AE);
+  static const moneyMarket = Color(0xFF26C6DA);
+  static const ofz = Color(0xFF1E88E5);
+  static const corpBonds = Color(0xFF7E57C2);
+  static const stocks = Color(0xFF00C853);
+  static const gold = Color(0xFFFFB300);
+  static const other = Color(0xFFB0BEC5);
+
+  static Color of(String code) => switch (code) {
+    'deposit' => deposit,
+    'money_market' => moneyMarket,
+    'ofz' => ofz,
+    'corp_bonds' => corpBonds,
+    'stocks' => stocks,
+    'gold' => gold,
+    _ => other,
+  };
+}

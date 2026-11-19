@@ -35,6 +35,7 @@ const signedInRoutes = [
   '/portfolio/contribute',
   '/projection',
   '/projection/result',
+  '/invest',
   '/learning',
   '/learning/$m1',
   '/learning/$m1/quiz',

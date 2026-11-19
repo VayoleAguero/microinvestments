@@ -8,6 +8,7 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/goals/presentation/goal_form_screen.dart';
 import '../../features/goals/presentation/goals_list_screen.dart';
+import '../../features/invest/presentation/invest_screen.dart';
 import '../../features/learning/presentation/learning_list_screen.dart';
 import '../../features/learning/presentation/lesson_screen.dart';
 import '../../features/learning/presentation/quiz_result_screen.dart';
@@ -49,7 +50,15 @@ final List<RouteBase> appRoutes = [
     path: '/portfolio/contribute',
     builder: (_, _) => const ContributeScreen(),
   ),
-  GoRoute(path: '/projection', builder: (_, _) => const ProjectionFormScreen()),
+  GoRoute(
+    path: '/projection',
+    builder: (_, s) => ProjectionFormScreen(
+      initialRate: s.uri.queryParameters['rate'],
+      initialGoalId: s.uri.queryParameters['goal'],
+      initialAmount: s.uri.queryParameters['initial'],
+    ),
+  ),
+  GoRoute(path: '/invest', builder: (_, _) => const InvestScreen()),
   GoRoute(
     path: '/projection/result',
     builder: (_, _) => const ProjectionResultScreen(),

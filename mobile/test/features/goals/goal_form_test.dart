@@ -36,7 +36,7 @@ void main() {
     (tester) async {
       await app.pump(tester);
       expect(find.text('Главная'), findsWidgets);
-      expect(find.text('Виртуальные средства'), findsOneWidget);
+      expect(find.text('Мои накопления'), findsOneWidget);
       expect(find.text('0,00 ₽'), findsOneWidget);
       expect(find.text('Учебный'), findsOneWidget);
       await tester.scrollUntilVisible(
