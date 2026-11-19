@@ -16,8 +16,10 @@ const (
 	// courseModules, courseUnits — первый курс «Финансовая грамотность»; allModules — все курсы (E5).
 	courseModules = 17
 	courseUnits   = 5
-	allModules    = 33
-	allUnits      = 9
+	allModules    = 45
+	allUnits      = 12
+	// mastersModules — второй курс «Уроки великих инвесторов» (E5); третий — «Практика инвестирования» (E8).
+	mastersModules = 16
 )
 
 type qa struct{ question, correct, wrong string }

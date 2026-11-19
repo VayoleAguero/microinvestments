@@ -40,7 +40,7 @@ check "прогноз: 13 точек, внесено 19500.00" '(.points | lengt
 req 200 GET /api/v1/learning/course
 check "курс по умолчанию: 5 разделов, 17 уроков" '(.units | length) == 5 and .total_modules == 17 and .slug == "financial-literacy"'
 req 200 GET /api/v1/learning/courses
-check "каталог: 2 курса" '(.items | length) == 2 and .items[1].slug == "investing-masters"'
+check "каталог: 3 курса" '(.items | length) == 3 and .items[1].slug == "investing-masters" and .items[2].slug == "investing-practice"'
 req 200 GET "/api/v1/learning/modules/$M1"
 check "правильные ответы и пояснения не раскрываются" '[.. | objects | (has("is_correct") or has("explanation"))] | any | not'
 

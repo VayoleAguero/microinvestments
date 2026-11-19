@@ -1,4 +1,4 @@
--- Проверки целостности учебного seed (курсы E1, E5). Любое нарушение -> ошибка и ненулевой код psql.
+-- Проверки целостности учебного seed (курсы E1, E5, E8). Любое нарушение -> ошибка и ненулевой код psql.
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM learning_units WHERE course_id IS NULL) THEN
@@ -14,16 +14,16 @@ BEGIN
         RAISE EXCEPTION 'seed: course without COURSE_COMPLETED achievement';
     END IF;
 
-    IF (SELECT count(*) FROM learning_courses) < 2 THEN
-        RAISE EXCEPTION 'seed: less than 2 learning courses';
+    IF (SELECT count(*) FROM learning_courses) < 3 THEN
+        RAISE EXCEPTION 'seed: less than 3 learning courses';
     END IF;
 
-    IF (SELECT count(*) FROM learning_units) < 9 THEN
-        RAISE EXCEPTION 'seed: less than 9 learning units';
+    IF (SELECT count(*) FROM learning_units) < 12 THEN
+        RAISE EXCEPTION 'seed: less than 12 learning units';
     END IF;
 
-    IF (SELECT count(*) FROM learning_modules WHERE is_published) < 33 THEN
-        RAISE EXCEPTION 'seed: less than 33 published learning modules';
+    IF (SELECT count(*) FROM learning_modules WHERE is_published) < 45 THEN
+        RAISE EXCEPTION 'seed: less than 45 published learning modules';
     END IF;
 
     IF EXISTS (SELECT 1 FROM learning_modules WHERE is_published AND unit_id IS NULL) THEN

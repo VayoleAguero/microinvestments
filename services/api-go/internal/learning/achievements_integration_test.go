@@ -197,12 +197,13 @@ func TestInvestingCourseIndependentChain(t *testing.T) {
 	_, token := testutil.MustRegister(t, s)
 	var inv []courseModule
 	all := allCourseModules(t, s)
+	second := all[courseModules].courseID
 	for _, m := range all {
-		if m.courseID != all[0].courseID {
+		if m.courseID == second {
 			inv = append(inv, m)
 		}
 	}
-	if len(inv) != allModules-courseModules || !inv[0].firstInCourse {
+	if len(inv) != mastersModules || !inv[0].firstInCourse {
 		t.Fatalf("investing course: %d modules", len(inv))
 	}
 	// Второй урок закрыт, пока не пройден первый урок этого курса.

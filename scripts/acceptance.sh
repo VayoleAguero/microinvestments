@@ -80,20 +80,20 @@ step "9: 1-й учебный модуль — первое достижение"
 req 201 POST "/api/v1/learning/modules/${M[0]}/attempts" "${ANS[0]}" "$(uuid)"
 check "PASS 5/5 и FIRST_LESSON_PASSED" '.passed == true and .score == 5 and (.results | length) == 5 and ([.new_achievements[].code] == ["FIRST_LESSON_PASSED"])'
 
-step "10: ещё 2 урока по порядку — 3 из 33 и второе достижение"
+step "10: ещё 2 урока по порядку — 3 из 45 и второе достижение"
 req 201 POST "/api/v1/learning/modules/${M[1]}/attempts" "${ANS[1]}" "$(uuid)"
 check "урок 2 пройден" '.passed == true'
 req 201 POST "/api/v1/learning/modules/${M[2]}/attempts" "${ANS[2]}" "$(uuid)"
 check "урок 3 пройден и THREE_LESSONS_PASSED" '.passed == true and ([.new_achievements[].code] == ["THREE_LESSONS_PASSED"])'
 req 200 GET /api/v1/learning/progress
-check "прогресс 3 из 33" '.passed_modules == 3 and .total_modules == 33 and .total_units == 9'
+check "прогресс 3 из 45" '.passed_modules == 3 and .total_modules == 45 and .total_units == 12'
 
 step "10a: второй курс «Инвестирование» — своя цепочка уроков"
 C2=$(jq -r ".modules[17].course_id" "$ANSWER_KEY" | tr -d '')
 I1=$(module_id 17)
 I2=$(module_id 18)
 req 200 GET /api/v1/learning/courses
-check "в каталоге 2 курса: 17 и 16 уроков" '(.items | length) == 2 and .items[0].total_modules == 17 and .items[0].passed_modules == 3 and .items[1].slug == "investing-masters" and .items[1].total_modules == 16 and .items[1].passed_modules == 0'
+check "в каталоге 3 курса: 17, 16 и 12 уроков" '(.items | length) == 3 and .items[2].total_modules == 12 and .items[0].total_modules == 17 and .items[0].passed_modules == 3 and .items[1].slug == "investing-masters" and .items[1].total_modules == 16 and .items[1].passed_modules == 0'
 req 200 GET "/api/v1/learning/course?course_id=$C2"
 check "курс инвестирования: 4 раздела, 16 уроков, первый открыт" '(.units | length) == 4 and .total_modules == 16 and .units[0].modules[0].status == "not_started" and .units[0].modules[1].status == "locked"'
 req 409 POST "/api/v1/learning/modules/$I2/attempts" "$(module_answers 18)" "$(uuid)"
@@ -101,7 +101,7 @@ check "урок 2 второго курса закрыт" '.error.code == "MODUL
 req 201 POST "/api/v1/learning/modules/$I1/attempts" "$(module_answers 17)" "$(uuid)"
 check "урок 1 второго курса пройден без прохождения первого курса" '.passed == true and (.new_achievements | length) == 0'
 req 200 GET /api/v1/learning/progress
-check "общий прогресс 4 из 33" '.passed_modules == 4'
+check "общий прогресс 4 из 45" '.passed_modules == 4'
 
 step "11: выход и повторный вход — состояние сохранено"
 TOKEN=""
@@ -138,7 +138,7 @@ wait_ready up
 req 200 GET "/api/v1/portfolios/$PORTFOLIO"
 check "после перезапуска Go сумма 1600.00" '.total_contributed == "1600.00"'
 req 200 GET /api/v1/learning/progress
-check "после перезапуска Go прогресс 4 из 33" '.passed_modules == 4'
+check "после перезапуска Go прогресс 4 из 45" '.passed_modules == 4'
 
 step "14: второй пользователь не видит портфель первого — 404"
 OWNER_TOKEN=$TOKEN
