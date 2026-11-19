@@ -3,10 +3,10 @@ import 'package:flutter/animation.dart';
 /// Дизайн-токены (E3, docs/DESIGN.md). Литералы цветов допустимы только в `core/theme/`.
 abstract final class Palette {
   // Светлая тема.
-  static const primary = Color(0xFF047857); // изумрудный 700
+  static const primary = Color(0xFF007A37); // чистый зелёный без бирюзы (E8): текст и ссылки, контраст ≥ 4,5:1
   static const onPrimary = Color(0xFFFFFFFF);
-  static const primaryContainer = Color(0xFFD1FAE5);
-  static const onPrimaryContainer = Color(0xFF022C22);
+  static const primaryContainer = Color(0xFFB9F6CA); // яркая мята
+  static const onPrimaryContainer = Color(0xFF00210E);
   static const secondary = Color(0xFF0F766E); // бирюзовый 700
   static const onSecondary = Color(0xFFFFFFFF);
   static const secondaryContainer = Color(0xFFCCFBF1);
@@ -16,20 +16,26 @@ abstract final class Palette {
   ); // янтарный акцент: предупреждения и праздничные элементы
   static const accentContainer = Color(0xFFFEF3C7);
   static const onAccentContainer = Color(0xFF451A03);
-  static const surface = Color(0xFFF7FAF8);
+  static const surface = Color(0xFFF4FBF6);
   static const surfaceContainer = Color(0xFFFFFFFF);
-  static const surfaceContainerHigh = Color(0xFFEEF4F0);
-  static const onSurface = Color(0xFF14201A);
+  static const surfaceContainerHigh = Color(0xFFE6F6EB);
+  static const onSurface = Color(0xFF0F1D15);
   static const onSurfaceVariant = Color(0xFF4A5A51);
   static const outline = Color(0xFF6F8077);
-  static const outlineVariant = Color(0xFFDCE5DF);
+  static const outlineVariant = Color(0xFFD2E9DA);
   static const error = Color(0xFFB3261E);
 
+  // Яркий брендовый зелёный (E8): заливки, градиенты, главные кнопки — с тёмным текстом.
+  static const brand = Color(0xFF00C853);
+  static const brandEnd = Color(0xFF00E676);
+  static const brandDeep = Color(0xFF00A844);
+  static const onBrand = Color(0xFF002411);
+
   // Тёмная тема.
-  static const primaryDark = Color(0xFF34D399);
-  static const onPrimaryDark = Color(0xFF00382A);
-  static const primaryContainerDark = Color(0xFF064E3B);
-  static const onPrimaryContainerDark = Color(0xFFD1FAE5);
+  static const primaryDark = Color(0xFF4AE68A);
+  static const onPrimaryDark = Color(0xFF003918);
+  static const primaryContainerDark = Color(0xFF00532A);
+  static const onPrimaryContainerDark = Color(0xFFB9F6CA);
   static const secondaryDark = Color(0xFF5EEAD4);
   static const onSecondaryDark = Color(0xFF003731);
   static const secondaryContainerDark = Color(0xFF134E4A);
@@ -45,6 +51,9 @@ abstract final class Palette {
   static const outlineDark = Color(0xFF7D8F85);
   static const outlineVariantDark = Color(0xFF2A3A32);
   static const errorDark = Color(0xFFF2B8B5);
+  static const brandDark = Color(0xFF00E676);
+  static const brandEndDark = Color(0xFF69F0AE);
+  static const brandDeepDark = Color(0xFF00C853);
 }
 
 /// Отступы: шкала 4/8/12/16/24/32, экранный отступ 20.

@@ -14,6 +14,9 @@ enum ApiErrorCode {
   moduleLocked,
   rateLimited,
   calculationUnavailable,
+
+  /// Данные биржи недоступны (E8) — только у подбора покупок.
+  marketUnavailable,
   outOfRange,
   payloadTooLarge,
   badGateway,
@@ -40,6 +43,7 @@ const _codes = {
   'MODULE_LOCKED': ApiErrorCode.moduleLocked,
   'RATE_LIMITED': ApiErrorCode.rateLimited,
   'CALCULATION_UNAVAILABLE': ApiErrorCode.calculationUnavailable,
+  'MARKET_DATA_UNAVAILABLE': ApiErrorCode.marketUnavailable,
   'OUT_OF_RANGE': ApiErrorCode.outOfRange,
   'PAYLOAD_TOO_LARGE': ApiErrorCode.payloadTooLarge,
   'BAD_GATEWAY': ApiErrorCode.badGateway,
@@ -150,6 +154,8 @@ class ApiError implements Exception {
     ApiErrorCode.rateLimited =>
       'Слишком много попыток, попробуйте через ${retryAfter?.inSeconds ?? 60} с',
     ApiErrorCode.calculationUnavailable => 'Расчёт временно недоступен',
+    ApiErrorCode.marketUnavailable =>
+      'Данные биржи временно недоступны — попробуйте позже',
     ApiErrorCode.idempotencyConflict =>
       'Операция с этим ключом уже была с другими данными',
     ApiErrorCode.moduleLocked =>

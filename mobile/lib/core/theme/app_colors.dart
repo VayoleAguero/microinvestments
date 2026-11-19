@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'tokens.dart';
 
-/// Свои цветовые роли поверх ColorScheme: стрик, успех и цвета карточек урока по `kind`.
+/// Свои цветовые роли поверх ColorScheme: акцент, успех, яркий брендовый зелёный (E8)
+/// и цвета карточек урока по `kind`.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
@@ -10,6 +11,10 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.accentContainer,
     required this.onAccentContainer,
     required this.success,
+    required this.brand,
+    required this.brandEnd,
+    required this.brandDeep,
+    required this.onBrand,
     required this.cardText,
     required this.cardExample,
     required this.cardTip,
@@ -23,6 +28,10 @@ class AppColors extends ThemeExtension<AppColors> {
     accentContainer: Palette.accentContainer,
     onAccentContainer: Palette.onAccentContainer,
     success: Palette.primary,
+    brand: Palette.brand,
+    brandEnd: Palette.brandEnd,
+    brandDeep: Palette.brandDeep,
+    onBrand: Palette.onBrand,
     cardText: Palette.surfaceContainer,
     cardExample: Palette.secondaryContainer,
     cardTip: Palette.primaryContainer,
@@ -36,6 +45,10 @@ class AppColors extends ThemeExtension<AppColors> {
     accentContainer: Palette.accentContainerDark,
     onAccentContainer: Palette.onAccentContainerDark,
     success: Palette.primaryDark,
+    brand: Palette.brandDark,
+    brandEnd: Palette.brandEndDark,
+    brandDeep: Palette.brandDeepDark,
+    onBrand: Palette.onBrand,
     cardText: Palette.surfaceContainerDark,
     cardExample: Palette.secondaryContainerDark,
     cardTip: Palette.primaryContainerDark,
@@ -44,17 +57,31 @@ class AppColors extends ThemeExtension<AppColors> {
     onCardWarning: Palette.onAccentContainerDark,
   );
 
-  /// Огонёк и акцент стрика (крупные иконки/текст: контраст ≥ 3:1).
+  /// Акцент (крупные иконки/текст: контраст ≥ 3:1).
   final Color accent;
   final Color accentContainer;
   final Color onAccentContainer;
   final Color success;
+
+  /// Яркий брендовый зелёный: заливки, градиенты, главные кнопки. Текст на нём — [onBrand].
+  final Color brand;
+  final Color brandEnd;
+  final Color brandDeep;
+  final Color onBrand;
+
   final Color cardText;
   final Color cardExample;
   final Color cardTip;
   final Color cardTerm;
   final Color cardWarning;
   final Color onCardWarning;
+
+  /// Градиент героя (шапка входа, карточка накоплений): светлее сверху слева.
+  LinearGradient get brandGradient => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [brandEnd, brand, brandDeep],
+  );
 
   static AppColors of(BuildContext context) =>
       Theme.of(context).extension<AppColors>() ?? light;
@@ -65,6 +92,10 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? accentContainer,
     Color? onAccentContainer,
     Color? success,
+    Color? brand,
+    Color? brandEnd,
+    Color? brandDeep,
+    Color? onBrand,
     Color? cardText,
     Color? cardExample,
     Color? cardTip,
@@ -76,6 +107,10 @@ class AppColors extends ThemeExtension<AppColors> {
     accentContainer: accentContainer ?? this.accentContainer,
     onAccentContainer: onAccentContainer ?? this.onAccentContainer,
     success: success ?? this.success,
+    brand: brand ?? this.brand,
+    brandEnd: brandEnd ?? this.brandEnd,
+    brandDeep: brandDeep ?? this.brandDeep,
+    onBrand: onBrand ?? this.onBrand,
     cardText: cardText ?? this.cardText,
     cardExample: cardExample ?? this.cardExample,
     cardTip: cardTip ?? this.cardTip,
@@ -93,6 +128,10 @@ class AppColors extends ThemeExtension<AppColors> {
       accentContainer: l(accentContainer, other.accentContainer),
       onAccentContainer: l(onAccentContainer, other.onAccentContainer),
       success: l(success, other.success),
+      brand: l(brand, other.brand),
+      brandEnd: l(brandEnd, other.brandEnd),
+      brandDeep: l(brandDeep, other.brandDeep),
+      onBrand: l(onBrand, other.onBrand),
       cardText: l(cardText, other.cardText),
       cardExample: l(cardExample, other.cardExample),
       cardTip: l(cardTip, other.cardTip),

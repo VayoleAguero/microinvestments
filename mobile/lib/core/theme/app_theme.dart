@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'tokens.dart';
 
-/// Зелёная тема Material 3 (E3): основа — fromSeed(#047857), роли из docs/DESIGN.md.
+/// Зелёная тема Material 3 (E3, E8): основа — fromSeed(primary), роли из docs/DESIGN.md.
+/// Главные кнопки — яркий брендовый зелёный с тёмным текстом.
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme =
@@ -61,6 +62,7 @@ ThemeData buildTheme(Brightness brightness) {
         error: dark ? Palette.errorDark : Palette.error,
       );
 
+  final app = dark ? AppColors.dark : AppColors.light;
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -104,7 +106,7 @@ ThemeData buildTheme(Brightness brightness) {
   return base.copyWith(
     textTheme: text,
     scaffoldBackgroundColor: scheme.surface,
-    extensions: [dark ? AppColors.dark : AppColors.light],
+    extensions: [app],
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
@@ -125,6 +127,10 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: app.brand,
+        foregroundColor: app.onBrand,
+        disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
+        disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.38),
         minimumSize: buttonSize,
         shape: buttonShape,
         textStyle: text.labelLarge,
