@@ -36,6 +36,8 @@ tags:
     description: Учебные модули, тесты и прогресс
   - name: achievements
     description: Достижения за обучение
+  - name: ideas
+    description: Учебные подсказки по распределению накоплений
 
 paths:
   /healthz:
@@ -383,6 +385,43 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: { code: CALCULATION_UNAVAILABLE, message: 'Расчёт временно недоступен, попробуйте позже', request_id: 00000000-0000-4000-8000-000000000001 } }
+
+  /api/v1/investment-ideas:
+    get:
+      tags: [ideas]
+      summary: Учебная подсказка «куда вложить накопления» (E8)
+      description: |
+        Модельное распределение по классам инструментов (вклад, денежный рынок, ОФЗ, корпоративные облигации,
+        акции через индексный фонд, золото) по сроку и риск-профилю. Справочные ставки — на дату `market.as_of`
+        с источниками. Если передан `goal_id`, срок и ежемесячный взнос берутся из цели (чужая/несуществующая → `404`),
+        взнос делится по долям в копейках без потерь. Без цели — срок из `months` (по умолчанию 36), суммы `null`.
+        Расчётный сервис не вызывается, в БД ничего не пишется. Не индивидуальная инвестиционная рекомендация.
+      operationId: getInvestmentIdeas
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: goal_id
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: months
+          in: query
+          required: false
+          description: Срок плана без цели; игнорируется, если передан `goal_id`.
+          schema: { type: integer, minimum: 1, maximum: 600, default: 36 }
+        - name: risk
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/RiskProfile' }
+      responses:
+        '200':
+          description: Модельный план
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvestmentIdeasResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
 
   /api/v1/learning/modules:
     get:
@@ -902,6 +941,88 @@ components:
           maxItems: 601
           items: { $ref: '#/components/schemas/ProjectionPoint' }
         disclaimer: { type: string, example: 'Учебный сценарий, а не гарантия доходности' }
+
+    RiskProfile:
+      type: string
+      enum: [conservative, balanced, aggressive]
+      default: balanced
+    RatePercent2:
+      type: string
+      description: Справочная годовая ставка, ровно 2 знака после точки.
+      pattern: '^(0|[1-9][0-9]?)\.[0-9]{2}$'
+      examples: ['13.90']
+    IdeaAllocation:
+      type: object
+      required: [code, title, share_percent, monthly_amount, expected_rate_percent, rate_range, risk_level, liquidity, why, how_to_buy]
+      additionalProperties: false
+      properties:
+        code: { type: string, enum: [deposit, money_market, ofz, corp_bonds, stocks, gold] }
+        title: { type: string }
+        share_percent: { type: integer, minimum: 1, maximum: 100 }
+        monthly_amount:
+          description: Часть ежемесячного взноса цели; `null`, если цель не передана.
+          oneOf:
+            - $ref: '#/components/schemas/MoneyOut'
+            - type: 'null'
+        expected_rate_percent: { $ref: '#/components/schemas/RatePercent2' }
+        rate_range: { type: string }
+        risk_level: { type: string, enum: [low, medium, high] }
+        liquidity: { type: string }
+        why: { type: string }
+        how_to_buy: { type: array, minItems: 1, items: { type: string } }
+    InvestmentIdeasResponse:
+      type: object
+      required: [goal, risk_profile, horizon_months, horizon, horizon_label, horizon_note, monthly_contribution, expected_annual_rate_percent, allocations, steps, warnings, market, learn_course_slug, disclaimer]
+      additionalProperties: false
+      properties:
+        goal:
+          oneOf:
+            - type: object
+              required: [id, title]
+              additionalProperties: false
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                title: { type: string }
+            - type: 'null'
+        risk_profile: { $ref: '#/components/schemas/RiskProfile' }
+        horizon_months: { type: integer, minimum: 1, maximum: 600 }
+        horizon: { type: string, enum: [short, medium, long, very_long] }
+        horizon_label: { type: string }
+        horizon_note: { type: string }
+        monthly_contribution:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyOut'
+            - type: 'null'
+        expected_annual_rate_percent:
+          description: Средневзвешенная справочная ставка плана — можно подставить в `POST /projections`.
+          allOf: [{ $ref: '#/components/schemas/RatePercent2' }]
+        allocations:
+          type: array
+          minItems: 2
+          description: Сумма `share_percent` = 100; сумма `monthly_amount` = `monthly_contribution`.
+          items: { $ref: '#/components/schemas/IdeaAllocation' }
+        steps: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+        market:
+          type: object
+          required: [as_of, key_rate_percent, summary, sources]
+          additionalProperties: false
+          properties:
+            as_of: { type: string, format: date }
+            key_rate_percent: { type: string, example: '14.00' }
+            summary: { type: string }
+            sources:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [title, url]
+                additionalProperties: false
+                properties:
+                  title: { type: string }
+                  url: { type: string, format: uri }
+        learn_course_slug: { type: string, example: investing-practice }
+        disclaimer: { type: string }
 
     ModuleStatus:
       type: string

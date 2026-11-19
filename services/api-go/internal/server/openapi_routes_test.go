@@ -14,6 +14,7 @@ import (
 	"microinvest/api/internal/auth"
 	"microinvest/api/internal/goals"
 	"microinvest/api/internal/health"
+	"microinvest/api/internal/ideas"
 	"microinvest/api/internal/learning"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
@@ -114,6 +115,7 @@ func TestOpenAPIOperationsAreServed(t *testing.T) {
 		Projections:  &projections.Handler{},
 		Learning:     &learning.Handler{},
 		Achievements: &achievements.Handler{},
+		Ideas:        &ideas.Handler{},
 	})
 	const id = "00000000-0000-4000-8000-000000000001"
 	for _, op := range openAPIOperations(t) {

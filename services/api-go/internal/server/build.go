@@ -11,6 +11,7 @@ import (
 	"microinvest/api/internal/config"
 	"microinvest/api/internal/goals"
 	"microinvest/api/internal/health"
+	"microinvest/api/internal/ideas"
 	"microinvest/api/internal/learning"
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
@@ -42,6 +43,10 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 	awarder := achievements.NewService(db)
 	// Расчётный сервис используется только маршрутом прогнозов (§8.4); вызовы идут через
 	// circuit breaker (E6), проверка здоровья для /readyz — напрямую.
+	market, err := ideas.LoadMarket()
+	if err != nil {
+		return Deps{}, err
+	}
 	calc := calculation.NewClient(cfg.CalculationURL)
 	return Deps{
 		// Готовность определяет только PostgreSQL; расчётный сервис показывается информационно.
@@ -56,5 +61,6 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		Projections:  projections.NewHandler(projections.NewService(calculation.NewBreaker(calc), goalRepo)),
 		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, cfg.PassPercent)),
 		Achievements: achievements.NewHandler(awarder),
+		Ideas:        ideas.NewHandler(market, goalRepo),
 	}, nil
 }
