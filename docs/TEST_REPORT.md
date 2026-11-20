@@ -390,3 +390,25 @@
 - интеграционный сценарий `integration_test/app_flow_test.dart` на эмуляторе. В него добавлены шаги 9b («Куда вложить») и 10c (третий курс), а также тёмная тема `/invest`. Лёгкий эмулятор загрузился, но владелец попросил его остановить: ПК сильно тормозил. Прогон — на телефоне по USB: `flutter test integration_test/app_flow_test.dart -d <телефон> --dart-define=API_BASE_URL=http://127.0.0.1:8080` после `adb reverse tcp:8080 tcp:8080`;
 - `make test-e2e-local`, `make lint` (cargo clippy) — Rust в E8 не менялся;
 - Docker-цели (`make test-integration`, `make smoke`): Docker Desktop не запущен.
+
+## E9 — Go-часть на микросервисах и усиление безопасности (2026-11-20)
+
+Машина: Windows 11 Home, Git Bash, Go 1.27.4, Docker Desktop 29.9.3 (WSL2, 4 ГБ). Коммит `d98aa88`.
+
+| Команда | Код | Результат |
+|---|---|---|
+| `gofmt -l .`; `go vet ./...`; `go vet -tags=integration ./...` (services/api-go); `go vet -tags=e2e ./...` (tests/e2e) | 0 | без замечаний |
+| `go test -count=1 -v ./...` (services/api-go) | 0 | 118 тестов верхнего уровня (+40 подтестов), 15 пакетов ok |
+| `make test-stand` | 0 | postgres, db-migrate (`service roles (least privilege)`, проверка прав OK), Rust, шлюз и 4 сервиса healthy |
+| `make test-integration` (`-race`, с `-v`) | 0 | 172 теста верхнего уровня, из них 54 интеграционных, в т. ч. `TestMicroservicesUserFlowThroughGateway`, `TestMicroserviceRejectsCallsBypassingGateway` |
+| `make test-e2e-docker` | 0 | 24 PASS, 0 SKIP: +`TestE9_ReadyzListsMicroservices`, `_NetworkSegmentation`, `_DirectCallBypassingGatewayRejected`, `_ServiceRolesLeastPrivilege`, `_ForgedInternalHeadersIgnored`; Rust остановлен — 503 за 2 ms, пауза — 503 за 2,004 s, breaker открыт — 503 за 1 ms, восстановление через 4,7 s |
+| `make smoke`; `make acceptance` | 0 / 0 | `SMOKE OK` за 7–9 s; `ACCEPTANCE OK (шаги 3–14)` за 16–29 s |
+| `make up`; `docker compose ps`; `make smoke-up` | 0 | 7 контейнеров healthy, опубликован только `gateway 0.0.0.0:8080`; `SMOKE OK` за 8 s; подбор бумаг MOEX через сеть `egress` — 200 |
+| `docker inspect microinvest-<svc>-1` (имена переменных) | 0 | `JWT_PRIVATE_KEY` только у auth-service; 4 `*_SERVICE_KEY` только у gateway |
+| `make verify-no-secrets`; негативно — каталог с подложенным `JWT_PRIVATE_KEY=<ключ>` | 0 / 1 | OK / ключ найден |
+| `make lint-contracts` | 0 | OpenAPI валиден |
+| `GATEWAY_RATE_LIMIT_PER_SEC=0 make test-stand && RUNS=1 DURATION=30s WARMUP=10s PAUSE=5 LOAD_OUT=tmp/load-e9 bash scripts/load_test.sh` | 0 | A 1866 RPS p95 9,9 ms; B 2152 / 8,5; C 1452 / 13,4; D: 503 за p95 17 ms, A параллельно 941 / 19,4; 0 % неожиданных ошибок |
+
+Первый прогон e2e: 23 PASS, 1 FAIL — `TestE9_DirectCallBypassingGatewayRejected` («Rust доступен из сети data»). Причина — тестовый стенд: postgres в `compose.test.yaml` дополнительно подключён к сети `default`, где есть Rust. Тест переписан на одноразовый контейнер только в сети `data`, повторный прогон — 24 PASS.
+
+Не запускалось: полный нагрузочный профиль (3 × 60 s) после E9; `scripts/local.sh up` и `run-lite.cmd` после E9 (нет `psql` в PATH); `make lint` для Rust и Flutter (не менялись).

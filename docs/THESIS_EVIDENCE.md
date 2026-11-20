@@ -12,7 +12,7 @@
 
 | Требование | Реализация (файлы) | Тест(ы) | Команда | Результат | Коммит |
 |---|---|---|---|---|---|
-| **FR-01** Регистрация и вход | `api/auth/*` (Argon2id, JWT HS256, rate limit), `api/server/router.go`; `m/auth/*` | `TestRegisterCreatesUserWithArgonHashAndOnePortfolio`, `TestRegisterDuplicateEmailCaseInsensitive`, `TestRegisterValidation`, `TestLoginSameErrorForWrongPasswordAndUnknownEmail`, `TestMe`, `TestLoginRateLimited`; `e2e`: `TestFR01_LoginRateLimit`; Flutter `test/features/auth/login_test.dart` | `test-integration`, `test-e2e-docker`, `test` | PASS | `4a9a164` (p3-done) |
+| **FR-01** Регистрация и вход | `api/auth/*` (Argon2id, JWT EdDSA с E9.7 — ранее HS256, rate limit), `api/server/router.go`; `m/auth/*` | `TestRegisterCreatesUserWithArgonHashAndOnePortfolio`, `TestRegisterDuplicateEmailCaseInsensitive`, `TestRegisterValidation`, `TestLoginSameErrorForWrongPasswordAndUnknownEmail`, `TestMe`, `TestLoginRateLimited`; `e2e`: `TestFR01_LoginRateLimit`; Flutter `test/features/auth/login_test.dart` | `test-integration`, `test-e2e-docker`, `test` | PASS | `4a9a164` (p3-done) |
 | **FR-02** Инвестиционная цель | `api/goals/*`; `m/goals/*` | `TestGoalCRUD`, `TestGoalValidation`, `TestGoalPatchValidation`, `TestGoalIsolationAndNotFound`, `TestGoalListPagination`; `goal_form_test.dart` | `test-integration`, `test` | PASS | `fe941aa` (p4-done) |
 | **FR-03** Демо-портфель | `api/portfolios/*`, создание портфеля в транзакции регистрации (`api/repository/users.go`); `m/portfolio/*`, `m/dashboard` | `TestNewUserHasOneEmptyPortfolio`, `TestPortfolioAggregate`, `TestPortfolioIsolation`; `e2e`: `TestFR03_PersistenceAfterRestart`; `portfolio_test.dart` | `test-integration`, `test-e2e-docker` | PASS | `fe941aa` (p4-done) |
 | **FR-04** Виртуальный взнос | `api/transactions/{handler,service,repository,hash}.go`; `m/portfolio/contribut*` | `TestContributionCreateAndReplay`, `TestContributionIdempotencyConflict`, `TestContributionValidationWritesNothing`, `TestConcurrentSameKeySameBody`, `TestConcurrentDifferentKeysAllCreated`, `TestLostResponseRetry`; `e2e`: `TestNFR03_TenConcurrentSameKey`; `contribution_controller_test.dart` | `test-integration`, `test-e2e-docker`, `test` | PASS: 10 параллельных запросов с одним ключом → 1 операция | `fe941aa` (p4-done) |
@@ -107,7 +107,7 @@
   - Flutter: `String` и `Money`.
   - Прогноз, не помещающийся в 12 цифр целой части, → 422 `OUT_OF_RANGE`.
 - **Пароли:** Argon2id, 64 МиБ, t = 2, p = 1, соль 16 байт. Параметры хранятся в хэше. Ошибка входа одинакова для неверного пароля и неизвестного e-mail.
-- **JWT:** HS256, TTL 15 мин, проверяются `iss` и `aud`, leeway 30 s. Секрет только в `.env`.
+- **JWT:** EdDSA (Ed25519) с E9.7, ранее HS256; TTL 15 мин, проверяются `iss` и `aud`, leeway 30 s. Закрытый ключ — только в `.env` и только у auth-service; шлюз и сервисы проверяют токен открытым ключом.
 - **Rate limit** входа и регистрации (in-memory): 5 в минуту на «действие + IP + e-mail», 50 в минуту на «действие + IP»; превышение → 429 `RATE_LIMITED` с `Retry-After`.
 - **Go → Rust:**
   - бюджет 2 s, dial 500 ms, повторов нет;

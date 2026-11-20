@@ -4,16 +4,24 @@
 
 ## 1. Схема развёртывания
 
+С E9 Go-часть — API-шлюз и четыре микросервиса ([ADR-004](adr/004-go-microservices.md)).
+
 ```text
 [Flutter mobile app (Android MVP)]
-      | HTTPS (REST/JSON, Authorization: Bearer)
+      | HTTPS (REST/JSON, Authorization: Bearer)              сеть edge
       v
-[Go API :8080 — единственный публичный backend, источник бизнес-истины]
-      |                          |
-      | SQL (транзакции)          | внутренний HTTP/JSON, таймаут 2 s
-      v                          v
-[PostgreSQL]            [Rust Calculation Service :8081 (stateless)]
-                         без БД, без пользовательских токенов, без PII
+[gateway :8080 — единственный публичный порт: JWT, лимит на IP, гигиена путей, подпись HMAC]
+      |  HTTP + X-Internal-Signature (ключ на сервис)          сеть services (internal)
+      +-------------------+---------------------+----------------------+
+      v                   v                     v                      v
+[auth-service]   [portfolio-service]   [projection-service]   [learning-service]
+ users            goals, portfolios,     проверка goal_id      курсы, попытки,
+                  взносы, ideas          + Rust                достижения
+      |                   |   \ egress           |  \ calc (internal)     |
+      |  SQL, своя роль   |    v                 |   v                    |
+      +--------> [PostgreSQL] <------------------+  [Rust Calculation :8081] |
+                 сеть data (internal)  <--------------------------------------+
+                          [MOEX ISS] (интернет, только portfolio-service)
 ```
 
 ## 2. Узлы и ответственность
@@ -21,15 +29,21 @@
 | Узел | Технологии | Ответственность |
 |---|---|---|
 | Мобильный клиент | Flutter / Dart, Riverpod, Dio, go_router | UI, навигация, состояние запросов, хранение access-token в secure storage, отображение ошибок |
-| Основной сервис | Go, `net/http`, `database/sql` + pgx | Аутентификация, авторизация, правила, SQL-транзакции, цели, портфели, операции, уроки, достижения, проксирование прогнозов |
+| `gateway` | Go, `net/http`, `httputil.ReverseProxy` | Единственный вход: маршрутизация `/api/v1/*` по `internal/gateway/routes.go`, ранняя проверка JWT, лимит запросов на IP, лимит тела, отказ «грязным» путям, удаление `X-Internal-*` клиента, HMAC-подпись запроса ключом сервиса, агрегированный `/readyz`. БД нет |
+| `auth-service` | Go, `database/sql` + pgx | Регистрация (пользователь + учебный портфель в одной транзакции), вход, лимит попыток, `GET /me` |
+| `portfolio-service` | Go | Цели, портфели, идемпотентные взносы, «Куда вложить» и подбор бумаг (MOEX ISS) |
+| `projection-service` | Go | Прогнозы: проверка владения `goal_id`, вызов Rust через circuit breaker, проверка ответа |
+| `learning-service` | Go | Курсы, уроки, попытки тестов, выдача достижений в той же транзакции |
 | Расчётный сервис | Rust, axum, tokio, rust_decimal | Детерминированная десятичная арифметика прогноза; без состояния |
 | СУБД | PostgreSQL | Единственное постоянное бизнес-хранилище |
-| Инфраструктура | Docker Compose | PostgreSQL + миграции + Go + Rust, healthchecks |
-| Контракты | OpenAPI 3.1 | Публичный (`/api/v1`) и внутренний (`/internal/v1`) API |
+| Инфраструктура | Docker Compose | PostgreSQL + миграции и роли + Rust + шлюз + 4 сервиса, healthchecks, 5 сетей |
+| Контракты | OpenAPI 3.1 | Публичный (`/api/v1`, обслуживает шлюз) и внутренний (`/internal/v1`) API |
 
 ## 3. Архитектурные правила
 
-1. Flutter не подключается к PostgreSQL или Rust — только к публичному Go API.
+1. Flutter не подключается к PostgreSQL, Rust или микросервисам — только к шлюзу.
+1a. Микросервис принимает `/api/*` только с подписью шлюза; сервисы не вызывают друг друга.
+1b. Каждый сервис ходит в БД своей ролью и видит только свои таблицы (`db/scripts/service_roles.sql`).
 2. Rust не знает о пользователях, токенах, портфелях и БД; не получает PII.
 3. Go владеет всеми транзакциями и авторизацией; распределённых транзакций Go/Rust нет.
 4. Виртуальный взнос и попытка теста не вызывают Rust.
@@ -45,6 +59,10 @@
 | Решение | Статус | Где зафиксировано / реализовано |
 |---|---|---|
 | Граница Go/Rust — два процесса по HTTP | принято | [ADR-001](adr/001-service-boundary.md) |
+| JWT — EdDSA (Ed25519): закрытый ключ только у auth-service, остальные проверяют открытым; подпись «шлюз → сервис» v2 с одноразовым nonce (защита от повтора) | реализовано (E9.6, E9.7) | `internal/auth/jwt.go`, `internal/svcauth`, `cmd/jwtkeygen`, [ADR-004](adr/004-go-microservices.md) |
+| Go-часть — шлюз и 4 микросервиса, общая БД с раздельными ролями, подпись HMAC «шлюз → сервис» | принято (2026-11-20, E9) | [ADR-004](adr/004-go-microservices.md); `internal/{gateway,svcauth,svcrun}`, `cmd/*`, `compose.yaml` |
+| `/readyz` шлюза: опрос `/readyz` всех сервисов (1,5 s); `ready` — только если готовы все; `components.postgres` — `up`, если все сервисы видят БД; `components.calculation` — по данным projection (информационно) | реализовано (E9) | `internal/gateway/gateway.go` |
+| Сервис за шлюзом недоступен → `503 SERVICE_UNAVAILABLE` только для его маршрутов; тайм-ауты шлюза: соединение 1 s, заголовки ответа 10 s | реализовано (E9) | `internal/gateway/gateway.go` |
 | Серия дней (E2) удалена | принято (2026-11-16) | [ADR-002](adr/002-remove-learning-streak.md) |
 | Миграции — golang-migrate + psql для seed в отдельном job `db-migrate` (образ `db/Dockerfile`: postgres 16.15 + migrate v4.18.3) | контракт (P1) | `db/Dockerfile`, `db/scripts/migrate.sh`, `compose.yaml` |
 | 201 — новая операция, 200 — идемпотентный повтор (взносы и попытки тестов) | реализовано (P4, P6) | `contracts/openapi.yaml` (`createContribution`, `createAttempt`); `internal/transactions/handler.go`, `internal/learning/handler.go` |
