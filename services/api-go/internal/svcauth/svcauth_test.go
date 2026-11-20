@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,5 +104,72 @@ func TestRejected(t *testing.T) {
 				t.Fatalf("тело: %s", rec.Body)
 			}
 		})
+	}
+}
+
+// Повтор (replay) перехваченного подписанного запроса в окне MaxSkew отклоняется: nonce одноразовый.
+func TestReplayRejected(t *testing.T) {
+	now := t0
+	h := Middleware(key, func() time.Time { return now })(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	first := signed("POST", "/api/v1/portfolios/x/transactions", `{"amount":"1.00"}`, key, t0)
+	replay := first.Clone(first.Context())
+	replay.Body = io.NopCloser(strings.NewReader(`{"amount":"1.00"}`))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, first)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("первый запрос: %d", rec.Code)
+	}
+	now = t0.Add(5 * time.Second)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, replay)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("повтор того же запроса: ожидался 403, получен %d", rec.Code)
+	}
+	// Новый запрос с теми же данными, подписанный шлюзом заново, проходит.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, signed("POST", "/api/v1/portfolios/x/transactions", `{"amount":"1.00"}`, key, now))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("новая подпись: %d", rec.Code)
+	}
+}
+
+func TestNonceRequiredAndUnique(t *testing.T) {
+	a := signed("GET", "/api/v1/goals", "", key, t0)
+	b := signed("GET", "/api/v1/goals", "", key, t0)
+	if a.Header.Get(HeaderNonce) == b.Header.Get(HeaderNonce) || a.Header.Get(HeaderSignature) == b.Header.Get(HeaderSignature) {
+		t.Fatal("одинаковые запросы должны получать разные nonce и подписи")
+	}
+	for name, mutate := range map[string]func(*http.Request){
+		"без nonce":      func(r *http.Request) { r.Header.Del(HeaderNonce) },
+		"подменён nonce": func(r *http.Request) { r.Header.Set(HeaderNonce, strings.Repeat("a", nonceLen)) },
+	} {
+		r := signed("GET", "/api/v1/goals", "", key, t0)
+		mutate(r)
+		if rec, _, _ := serve(r); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: ожидался 403, получен %d", name, rec.Code)
+		}
+	}
+}
+
+// Кэш nonce не растёт бесконечно: записи старше 2×MaxSkew удаляются, переполнение — отказ.
+func TestNonceCacheBounded(t *testing.T) {
+	c := &nonceCache{seen: map[string]time.Time{}}
+	if !c.remember("n1", t0) || c.remember("n1", t0.Add(time.Second)) {
+		t.Fatal("nonce должен приниматься один раз")
+	}
+	if !c.remember("n2", t0.Add(3*MaxSkew)) {
+		t.Fatal("новый nonce после окна")
+	}
+	if _, ok := c.seen["n1"]; ok {
+		t.Fatal("просроченный nonce не удалён")
+	}
+	for i := len(c.seen); i < maxNonces; i++ {
+		c.seen[strconv.Itoa(i)] = t0.Add(time.Hour)
+	}
+	if c.remember("overflow", t0.Add(3*MaxSkew)) {
+		t.Fatal("при переполнении кэш должен отказывать (fail closed)")
 	}
 }
