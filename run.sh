@@ -14,7 +14,7 @@
 #   bash run.sh status
 #
 # Один раз перед первым запуском (подробно — README, раздел «Запуск без Docker»):
-#   cp .env.example .env               # задать JWT_SECRET и пароль БД
+#   cp .env.example .env               # задать ключи JWT (go run ./cmd/jwtkeygen) и пароли БД
 #   bash scripts/local.sh db-init      # роли и БД (пароль суперпользователя PostgreSQL — .env.pgsuper)
 #
 # Переменные: AVD (по умолчанию microinvest_api35), ANDROID_HOME (по умолчанию ~/AppData/Local/Android/Sdk
@@ -43,7 +43,7 @@ say() { printf '\n== %s\n' "$*"; }
 die() { echo "run: $*" >&2; exit 1; }
 
 backend() {
-  [[ -f "$ROOT/.env" ]] || die "нет .env: cp .env.example .env и задайте JWT_SECRET и пароль БД"
+  [[ -f "$ROOT/.env" ]] || die "нет .env: cp .env.example .env и задайте ключи JWT и пароли БД"
   say "Сборка Go API и Rust (лог: tmp/run/build.log)"
   bash "$ROOT/scripts/local.sh" build >"$LOG/build.log" 2>&1 || { tail -30 "$LOG/build.log"; die "сборка не удалась"; }
   say "Миграции, seed и запуск стенда (лог: tmp/run/backend.log)"

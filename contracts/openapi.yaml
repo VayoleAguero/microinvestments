@@ -653,7 +653,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: 'Access JWT HS256, TTL 15 минут; claims: sub (UUID), iat, exp, iss, aud, jti.'
+      description: 'Access JWT EdDSA (Ed25519), TTL 15 минут; claims: sub (UUID), iat, exp, iss, aud, jti. Выпускает только auth-service, проверяют шлюз и сервисы открытым ключом (E9).'
 
   headers:
     RequestId:

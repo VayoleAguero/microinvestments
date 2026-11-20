@@ -2,6 +2,9 @@
 package config
 
 import (
+	"crypto/ed25519"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/url"
@@ -11,20 +14,29 @@ import (
 	"time"
 )
 
-// ExampleJWTSecret — значение из .env.example; запрещено вне dev.
-const ExampleJWTSecret = "replace_with_at_least_32_random_bytes_base64"
+// Ключи access JWT (EdDSA, Ed25519, E9) — base64 (std) от 32 байт: JWT_PRIVATE_KEY — seed
+// закрытого ключа (только auth-service), JWT_PUBLIC_KEY — открытый ключ (шлюз и остальные).
+// Пара из .env.example запрещена при APP_ENV=prod: её закрытый ключ опубликован в Git.
+// Новая пара: go run ./cmd/jwtkeygen.
+const (
+	ExampleJWTPrivateKey = "0/LmGf15QnRioK/PdnVPZx8ZUVunXVXpllK6aIkGuSU="
+	ExampleJWTPublicKey  = "loMRq0vc2vxAdQhdbQUdswx6/Iws13cw8cHma7u48Cc="
+)
 
-// MinJWTSecretBytes — минимальная длина секрета HS256 (256 бит).
-const MinJWTSecretBytes = 32
+// MinKeyBytes — минимальная длина ключей HMAC «шлюз → сервис» (256 бит).
+const MinKeyBytes = 32
 
 // Config — конфигурация Go-сервиса (шлюза или микросервиса, E9).
 type Config struct {
 	// Service — какой процесс читает конфигурацию (см. Service*); от него зависят обязательные поля.
-	Service        string
-	AppEnv         string
-	Addr           string
-	DatabaseURL    string
-	JWTSecret      []byte
+	Service     string
+	AppEnv      string
+	Addr        string
+	DatabaseURL string
+	// JWTPrivateKey — закрытый ключ подписи токенов; есть только у auth-service (и ServiceAll).
+	JWTPrivateKey ed25519.PrivateKey
+	// JWTPublicKey — открытый ключ проверки токенов; есть у всех Go-процессов.
+	JWTPublicKey   ed25519.PublicKey
 	JWTIssuer      string
 	JWTAudience    string
 	JWTTTL         time.Duration
@@ -191,15 +203,42 @@ func LoadService(service string, lookup LookupFunc) (Config, error) {
 		}
 	}
 
-	secret := required("JWT_SECRET")
-	if secret != "" {
-		if len(secret) < MinJWTSecretBytes {
-			errs = append(errs, fmt.Errorf("JWT_SECRET must be at least %d bytes", MinJWTSecretBytes))
+	// Ключи JWT: закрытый — только у auth-service, у остальных его наличие — ошибка конфигурации
+	// (принцип минимальных секретов проверяется при старте, а не только в compose.yaml).
+	decodeKey := func(name, raw string, size int) []byte {
+		b, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(b) != size {
+			errs = append(errs, fmt.Errorf("%s must be base64 of %d bytes (go run ./cmd/jwtkeygen)", name, size))
+			return nil
 		}
-		if prod && secret == ExampleJWTSecret {
-			errs = append(errs, errors.New("JWT_SECRET must not be the example value in prod"))
+		return b
+	}
+	privRaw := get("JWT_PRIVATE_KEY", "")
+	pubRaw := get("JWT_PUBLIC_KEY", "")
+	if is(ServiceAuth) {
+		if seed := decodeKey("JWT_PRIVATE_KEY", required("JWT_PRIVATE_KEY"), ed25519.SeedSize); seed != nil {
+			c.JWTPrivateKey = ed25519.NewKeyFromSeed(seed)
+			c.JWTPublicKey, _ = c.JWTPrivateKey.Public().(ed25519.PublicKey)
+			if prod && privRaw == ExampleJWTPrivateKey {
+				errs = append(errs, errors.New("JWT_PRIVATE_KEY must not be the example value in prod"))
+			}
+			if pubRaw != "" {
+				if pub := decodeKey("JWT_PUBLIC_KEY", pubRaw, ed25519.PublicKeySize); pub != nil &&
+					subtle.ConstantTimeCompare(pub, c.JWTPublicKey) != 1 {
+					errs = append(errs, errors.New("JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY"))
+				}
+			}
 		}
-		c.JWTSecret = []byte(secret)
+	} else {
+		if privRaw != "" {
+			errs = append(errs, errors.New("JWT_PRIVATE_KEY must be set only for auth-service"))
+		}
+		if pub := decodeKey("JWT_PUBLIC_KEY", required("JWT_PUBLIC_KEY"), ed25519.PublicKeySize); pub != nil {
+			c.JWTPublicKey = pub
+			if prod && pubRaw == ExampleJWTPublicKey {
+				errs = append(errs, errors.New("JWT_PUBLIC_KEY must not be the example value in prod"))
+			}
+		}
 	}
 	ttl, err := time.ParseDuration(get("JWT_TTL", "15m"))
 	if err != nil || ttl < time.Minute || ttl > 24*time.Hour {
@@ -208,19 +247,19 @@ func LoadService(service string, lookup LookupFunc) (Config, error) {
 	}
 	c.JWTTTL = ttl
 
-	// Ключ HMAC: не короче 32 байт, не пример в prod, не совпадает с секретом JWT.
+	// Ключ HMAC: не короче 32 байт, не пример в prod, не совпадает с ключами JWT.
 	checkKey := func(name, v string) []byte {
 		if v == "" {
 			return nil
 		}
-		if len(v) < MinJWTSecretBytes {
-			errs = append(errs, fmt.Errorf("%s must be at least %d bytes", name, MinJWTSecretBytes))
+		if len(v) < MinKeyBytes {
+			errs = append(errs, fmt.Errorf("%s must be at least %d bytes", name, MinKeyBytes))
 		}
 		if prod && strings.HasPrefix(v, ExampleInternalKeyPrefix) {
 			errs = append(errs, fmt.Errorf("%s must not be the example value in prod", name))
 		}
-		if v == secret {
-			errs = append(errs, fmt.Errorf("%s must differ from JWT_SECRET", name))
+		if v == privRaw || v == pubRaw {
+			errs = append(errs, fmt.Errorf("%s must differ from JWT keys", name))
 		}
 		return []byte(v)
 	}

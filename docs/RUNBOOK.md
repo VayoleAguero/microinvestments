@@ -21,8 +21,8 @@
 ```bash
 git clone <url> microinvestments && cd microinvestments   # Windows: ASCII-путь вне OneDrive
 cp .env.example .env
-openssl rand -base64 48                                    # → JWT_SECRET в .env
-# в .env заменить также POSTGRES_PASSWORD и тот же пароль в DATABASE_URL
+(cd services/api-go && go run ./cmd/jwtkeygen)              # → JWT_PRIVATE_KEY и JWT_PUBLIC_KEY в .env
+# в .env заменить также POSTGRES_PASSWORD, DB_PASSWORD_* (openssl rand -hex 24) и *_SERVICE_KEY (openssl rand -hex 32)
 make up                                                    # сборка, миграции, seed, запуск (--wait)
 ```
 
@@ -31,7 +31,7 @@ make up                                                    # сборка, ми�
 ## 3. Проверка
 
 ```bash
-make ps                                            # postgres, calculation-rust, api-go — healthy; db-migrate — exited (0)
+make ps                                            # postgres, calculation-rust, gateway и 4 Go-сервиса — healthy; db-migrate — exited (0)
 curl -s http://localhost:8080/readyz               # {"components":{"calculation":"up","postgres":"up"},"status":"ready"}
 make smoke-up                                     # регистрация → цель → взнос → прогноз → урок (localhost:8080)
 ```
@@ -142,7 +142,7 @@ docker compose stop calculation-rust
 curl -s $API/readyz          # calculation: down, status ready
 
 # шаг 13 — Rust запущен, Go перезапущен, данные на месте
-docker compose start calculation-rust && docker compose restart api-go
+docker compose start calculation-rust && docker compose restart projection-service
 curl -s -H "Authorization: Bearer $TOKEN" $API/api/v1/portfolios/$PID | jq .total_contributed
 
 # шаг 14 — второй пользователь не видит портфель первого: 404

@@ -59,9 +59,10 @@
 ```bash
 git clone <url> microinvestments && cd microinvestments   # Windows: ASCII-путь вне OneDrive
 cp .env.example .env
-# в .env: JWT_SECRET ← openssl rand -base64 48; POSTGRES_PASSWORD и тот же пароль в DATABASE_URL
+# в .env: ключи JWT ← (cd services/api-go && go run ./cmd/jwtkeygen); POSTGRES_PASSWORD, DB_PASSWORD_*
+# и *_SERVICE_KEY ← openssl rand -hex 24 / -hex 32 (подробно — комментарии в .env.example)
 make up                     # сборка, миграции, seed курса, запуск (docker compose up --build -d --wait)
-make ps                     # postgres, calculation-rust, api-go — healthy
+make ps                     # postgres, calculation-rust, gateway и 4 Go-сервиса — healthy
 make smoke-up               # ключевой сценарий против основного стенда (localhost:8080), ≤ 30 с
 ```
 
@@ -119,8 +120,8 @@ make local-down                              # остановить оба ст�
 ### Пример API
 
 ```bash
-cp .env.example .env                     # заменить JWT_SECRET (openssl rand -base64 48) и пароль БД
-docker compose up --build -d --wait      # postgres + db-migrate + calculation-rust + api-go
+cp .env.example .env                     # заменить ключи JWT (go run ./cmd/jwtkeygen), пароли БД и ключи сервисов
+docker compose up --build -d --wait      # postgres + db-migrate + calculation-rust + gateway + 4 сервиса
 curl -s localhost:8080/readyz            # {"components":{"postgres":"up"},"status":"ready"}
 curl -s -H 'Content-Type: application/json' \
   -d '{"email":"student@example.org","password":"ChangeMe_12345"}' \

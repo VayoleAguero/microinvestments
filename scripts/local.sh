@@ -64,7 +64,7 @@ stand() {
       load_env
       API_PORT=8080 CALC_PORT=8081 SVC_BASE=8090
       DSN="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$PGHOST_LOCAL:$PGPORT_LOCAL/$POSTGRES_DB?sslmode=disable"
-      GO_ENV=(APP_ENV="${APP_ENV:-dev}" JWT_SECRET="$JWT_SECRET" JWT_ISSUER="${JWT_ISSUER:-microinvest-edu}"
+      GO_ENV=(APP_ENV="${APP_ENV:-dev}" JWT_PUBLIC_KEY="${JWT_PUBLIC_KEY:?нет JWT_PUBLIC_KEY в .env (go run ./cmd/jwtkeygen)}" JWT_ISSUER="${JWT_ISSUER:-microinvest-edu}"
         JWT_AUDIENCE="${JWT_AUDIENCE:-microinvest-mobile}" JWT_TTL="${JWT_TTL:-15m}" PASS_PERCENT="${PASS_PERCENT:-60}"
         RATE_LIMIT_AUTH_PER_MIN="${RATE_LIMIT_AUTH_PER_MIN:-5}" ARGON2_MEMORY_KIB="${ARGON2_MEMORY_KIB:-65536}"
         ARGON2_TIME="${ARGON2_TIME:-2}" ARGON2_THREADS="${ARGON2_THREADS:-1}" LOG_LEVEL="${LOG_LEVEL:-info}")
@@ -74,12 +74,13 @@ stand() {
         [projection-service]="${PROJECTION_SERVICE_KEY:?нет PROJECTION_SERVICE_KEY в .env}"
         [learning-service]="${LEARNING_SERVICE_KEY:?нет LEARNING_SERVICE_KEY в .env}")
       GW_ENV=(GATEWAY_RATE_LIMIT_PER_SEC="${GATEWAY_RATE_LIMIT_PER_SEC:-50}" GATEWAY_RATE_LIMIT_BURST="${GATEWAY_RATE_LIMIT_BURST:-100}")
+      JWT_PRIV="${JWT_PRIVATE_KEY:?нет JWT_PRIVATE_KEY в .env (go run ./cmd/jwtkeygen)}"
       RUST_LOG_LEVEL="${RUST_LOG:-info}"
       ;;
     test)
       API_PORT=18080 CALC_PORT=18081 SVC_BASE=18090
       DSN="postgres://test:test_only_pw@$PGHOST_LOCAL:$PGPORT_LOCAL/microinvest_test?sslmode=disable"
-      GO_ENV=(APP_ENV=test JWT_SECRET=e2e_only_secret_32_bytes_minimum__ JWT_ISSUER=microinvest-edu
+      GO_ENV=(APP_ENV=test JWT_PUBLIC_KEY=Cw0Ey68dYpwiLkiOaAmeQv9ZufW+QEotqn08HnXhxC8= JWT_ISSUER=microinvest-edu
         JWT_AUDIENCE=microinvest-mobile JWT_TTL=15m PASS_PERCENT=60 RATE_LIMIT_AUTH_PER_MIN=5
         ARGON2_MEMORY_KIB=19456 ARGON2_TIME=2 ARGON2_THREADS=1 LOG_LEVEL=info)
       # Те же тестовые ключи, что в compose.test.yaml (не секрет).
@@ -89,6 +90,7 @@ stand() {
         [projection-service]=test_only_projection_service_key_32b
         [learning-service]=test_only_learning_service_key_32_by)
       GW_ENV=(GATEWAY_RATE_LIMIT_PER_SEC=1000 GATEWAY_RATE_LIMIT_BURST=2000)
+      JWT_PRIV=k2aKrizVkr0yjuNWPfJfGUtJueY+aqP1OMd7fQg1Qvg=   # как в compose.test.yaml (не секрет)
       RUST_LOG_LEVEL=warn
       ;;
     *) die "стенд '$1': ожидался main или test" ;;
@@ -173,7 +175,10 @@ start_svc() {
       ;;
     *-service)
       go_bin "$svc"
-      nohup env -i "${envs[@]}" "${GO_ENV[@]}" API_ADDR="127.0.0.1:$(svc_port "$svc")" DATABASE_URL="$DSN" \
+      # Закрытый ключ JWT — только auth-service (E9); остальные проверяют токены открытым ключом.
+      priv=()
+      [[ $svc == auth-service ]] && priv=(JWT_PRIVATE_KEY="$JWT_PRIV")
+      nohup env -i "${envs[@]}" "${GO_ENV[@]}" "${priv[@]}" API_ADDR="127.0.0.1:$(svc_port "$svc")" DATABASE_URL="$DSN" \
         INTERNAL_AUTH_KEY="${SVC_KEY[$svc]}" CALCULATION_URL="http://127.0.0.1:$CALC_PORT" \
         "$GO_BIN_DIR/$svc$EXE" >>"$log" 2>&1 &
       ;;

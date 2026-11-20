@@ -39,7 +39,7 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 	has := func(name string) bool { return svc == config.ServiceAll || svc == name }
 
 	d := Deps{
-		Tokens: auth.NewTokenIssuer(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL),
+		Tokens: tokens(cfg),
 		Health: &health.Handler{DB: db},
 	}
 	if len(cfg.InternalKey) > 0 {
@@ -91,4 +91,13 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
 		d.Achievements = achievements.NewHandler(awarder)
 	}
 	return d, nil
+}
+
+// tokens — выпуск и проверка JWT (E9): закрытый ключ есть только у auth-service (и ServiceAll
+// в тестах), остальные сервисы получают объект, который умеет лишь проверять подпись.
+func tokens(cfg config.Config) *auth.TokenIssuer {
+	if len(cfg.JWTPrivateKey) > 0 {
+		return auth.NewTokenIssuer(cfg.JWTPrivateKey, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL)
+	}
+	return auth.NewTokenVerifier(cfg.JWTPublicKey, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL)
 }

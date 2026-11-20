@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,7 +21,7 @@ func TestEveryOperationServedOnlyByItsMicroservice(t *testing.T) {
 	handlers := map[string]http.Handler{}
 	for _, svc := range config.Microservices {
 		cfg := config.Config{
-			Service: svc, JWTSecret: []byte(strings.Repeat("k", 32)), JWTIssuer: "i", JWTAudience: "a",
+			Service: svc, JWTPrivateKey: ed25519.NewKeyFromSeed([]byte(strings.Repeat("k", 32))), JWTIssuer: "i", JWTAudience: "a",
 			JWTTTL: time.Minute, CalculationURL: "http://127.0.0.1:1", MarketDataURL: config.MarketDataOff,
 			PassPercent: 60, AuthRatePerMin: 5, Argon2: config.Argon2Params{MemoryKiB: 1024, Time: 1, Threads: 1},
 		}

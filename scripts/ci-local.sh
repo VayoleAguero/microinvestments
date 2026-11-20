@@ -82,7 +82,7 @@ job_android_build() {
   (cd mobile && flutter pub get --enforce-lockfile >/dev/null &&
     flutter build apk --debug --dart-define=API_BASE_URL=https://example.invalid) || return 1
   if unzip -p mobile/build/app/outputs/flutter-apk/app-debug.apk |
-    LC_ALL=C grep -aqE 'JWT_SECRET|POSTGRES_PASSWORD|change_me_dev_only|test_only_pw|e2e_only_secret'; then
+    LC_ALL=C grep -aqE 'JWT_SECRET|JWT_PRIVATE_KEY|POSTGRES_PASSWORD|change_me_dev_only|test_only_pw|e2e_only_secret'; then
     echo "секрет в APK"; return 1
   fi
 }

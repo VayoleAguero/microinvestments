@@ -59,7 +59,7 @@ call :ready_once && (
   exit /b 0
 )
 if not exist "%ROOT%\.env" (
-  echo run-lite: net .env - skopirujte .env.example v .env i zadajte JWT_SECRET i parol BD
+  echo run-lite: net .env - skopirujte .env.example v .env i zadajte klyuchi JWT (go run ./cmd/jwtkeygen) i parol BD
   exit /b 1
 )
 if not exist "%PSQL%" (
@@ -122,6 +122,9 @@ call :spawn_svc projection-service 8093 "%PROJECTION_SERVICE_KEY%" || exit /b 1
 call :spawn_svc learning-service 8094 "%LEARNING_SERVICE_KEY%" || exit /b 1
 
 echo == Zapusk shlyuza gateway (log: tmp\local\main-gateway*.log)
+rem Shlyuzu ne nuzhny BD i zakrytyj klyuch JWT - tolko JWT_PUBLIC_KEY i klyuchi servisov.
+set "JWT_PRIVATE_KEY="
+set "DATABASE_URL="
 set "API_ADDR=127.0.0.1:8080"
 set "AUTH_SERVICE_URL=http://127.0.0.1:8091"
 set "PORTFOLIO_SERVICE_URL=http://127.0.0.1:8092"
@@ -172,6 +175,8 @@ rem Mikroservis Go: %1 - imya, %2 - port, %3 - klyuch podpisi shlyuza (INTERNAL_
 setlocal
 set "API_ADDR=127.0.0.1:%~2"
 set "INTERNAL_AUTH_KEY=%~3"
+rem E9: zakrytyj klyuch JWT - tolko u auth-service, ostalnye poluchayut lish JWT_PUBLIC_KEY.
+if /i not "%~1"=="auth-service" set "JWT_PRIVATE_KEY="
 call :spawn "%GO_BIN%\%~1.exe" "%SVCLOG%\main-%~1"
 set "RC=%ERRORLEVEL%"
 endlocal & exit /b %RC%

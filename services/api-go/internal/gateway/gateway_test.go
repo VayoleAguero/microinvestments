@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -19,10 +20,12 @@ import (
 )
 
 const (
-	jwtSecret = "gateway-test-jwt-secret-0123456789abcdef"
-	issuer    = "microinvest-edu"
-	audience  = "microinvest-mobile"
+	jwtSeed  = "gateway-test-jwt-seed-0123456789"
+	issuer   = "microinvest-edu"
+	audience = "microinvest-mobile"
 )
+
+var jwtKey = ed25519.NewKeyFromSeed([]byte(jwtSeed))
 
 // fakeService — микросервис-заглушка: проверяет подпись своим ключом и возвращает то, что увидел.
 type fakeService struct {
@@ -82,7 +85,7 @@ func newStand(t *testing.T, mutate ...func(*config.Config)) *stand {
 	t.Helper()
 	s := &stand{fakes: map[string]*fakeService{}}
 	cfg := config.Config{
-		Service: config.ServiceGateway, JWTSecret: []byte(jwtSecret), JWTIssuer: issuer,
+		Service: config.ServiceGateway, JWTPublicKey: jwtKey.Public().(ed25519.PublicKey), JWTIssuer: issuer,
 		JWTAudience: audience, JWTTTL: 15 * time.Minute,
 	}
 	for _, name := range config.Microservices {
@@ -101,7 +104,7 @@ func newStand(t *testing.T, mutate ...func(*config.Config)) *stand {
 	}
 	s.gw = httptest.NewServer(g)
 	t.Cleanup(s.gw.Close)
-	tok, err := auth.NewTokenIssuer([]byte(jwtSecret), issuer, audience, 15*time.Minute).Issue(uuid.New())
+	tok, err := auth.NewTokenIssuer(jwtKey, issuer, audience, 15*time.Minute).Issue(uuid.New())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -36,8 +37,9 @@ var (
 	project = env("COMPOSE_PROJECT", "microinvest-test")
 	// docker — стенд compose.test.yaml; local — стенд scripts/local.sh (без Docker).
 	standKind = env("E2E_STAND", "docker")
-	jwtSecret = env("E2E_JWT_SECRET", "e2e_only_secret_32_bytes_minimum__") // из compose.test.yaml
-	issuer    = "microinvest-edu"
+	// Закрытый ключ Ed25519 тестового стенда (compose.test.yaml, не секрет) — для подделки токенов в тестах.
+	jwtPrivateSeed = env("E2E_JWT_PRIVATE_KEY", "k2aKrizVkr0yjuNWPfJfGUtJueY+aqP1OMd7fQg1Qvg=")
+	issuer         = "microinvest-edu"
 	// Go-часть (E9): шлюз и микросервисы — имена сервисов compose.test.yaml.
 	goServices = []string{"gateway", "auth-service", "portfolio-service", "projection-service", "learning-service"}
 	audience   = "microinvest-mobile"
@@ -375,4 +377,22 @@ func (c *client) doContentType(t *testing.T, path, ct, body string) resp {
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
 	return resp{Status: res.StatusCode, Header: res.Header, Body: raw}
+}
+
+// jwtKey — закрытый ключ тестового стенда; им e2e выпускают «правильно подписанные» токены.
+func jwtKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+	seed, err := base64.StdEncoding.DecodeString(jwtPrivateSeed)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		t.Fatalf("E2E_JWT_PRIVATE_KEY: ожидался base64 от %d байт", ed25519.SeedSize)
+	}
+	return ed25519.NewKeyFromSeed(seed)
+}
+
+// forgeEdDSA подписывает claims ключом Ed25519 (алгоритм токенов API с E9).
+func forgeEdDSA(claims map[string]any, key ed25519.PrivateKey) string {
+	h, _ := json.Marshal(map[string]any{"alg": "EdDSA", "typ": "JWT"})
+	c, _ := json.Marshal(claims)
+	unsigned := b64(h) + "." + b64(c)
+	return unsigned + "." + b64(ed25519.Sign(key, []byte(unsigned)))
 }

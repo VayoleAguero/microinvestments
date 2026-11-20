@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -16,12 +17,13 @@ import (
 )
 
 var (
-	testSecret = []byte(strings.Repeat("k", 32))
-	testUser   = uuid.MustParse("5b8f0c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e")
+	testKey  = ed25519.NewKeyFromSeed([]byte(strings.Repeat("k", ed25519.SeedSize)))
+	otherKey = ed25519.NewKeyFromSeed([]byte(strings.Repeat("x", ed25519.SeedSize)))
+	testUser = uuid.MustParse("5b8f0c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e")
 )
 
 func newTestIssuer() *TokenIssuer {
-	return NewTokenIssuer(testSecret, "microinvest-edu", "microinvest-mobile", 15*time.Minute)
+	return NewTokenIssuer(testKey, "microinvest-edu", "microinvest-mobile", 15*time.Minute)
 }
 
 func sign(t *testing.T, method jwt.SigningMethod, key any, claims jwt.Claims) string {
@@ -77,24 +79,26 @@ func TestParseRejects(t *testing.T) {
 		return c
 	}
 	cases := map[string]string{
-		"expired": sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) {
+		"expired": sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) {
 			c.IssuedAt = jwt.NewNumericDate(now.Add(-time.Hour))
 			c.ExpiresAt = jwt.NewNumericDate(now.Add(-time.Minute))
 		})),
-		"no exp":         sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.ExpiresAt = nil })),
-		"iat in future":  sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.IssuedAt = jwt.NewNumericDate(now.Add(time.Hour)) })),
-		"other secret":   sign(t, jwt.SigningMethodHS256, []byte(strings.Repeat("x", 32)), baseClaims(now)),
-		"HS512":          sign(t, jwt.SigningMethodHS512, testSecret, baseClaims(now)),
-		"alg none":       b64([]byte(`{"alg":"none","typ":"JWT"}`)) + "." + b64(claimsJSON) + ".",
-		"alg none lib":   sign(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, baseClaims(now)),
-		"other audience": sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.Audience = jwt.ClaimStrings{"someone-else"} })),
-		"other issuer":   sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.Issuer = "evil" })),
-		"sub not uuid":   sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.Subject = "admin" })),
-		"sub nil uuid":   sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.Subject = uuid.Nil.String() })),
-		"no jti":         sign(t, jwt.SigningMethodHS256, testSecret, mutate(func(c *jwt.RegisteredClaims) { c.ID = "" })),
-		"garbage":        "not.a.jwt",
-		"empty":          "",
-		"tampered sub":   tamperSub(t, iss),
+		"no exp":        sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.ExpiresAt = nil })),
+		"iat in future": sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.IssuedAt = jwt.NewNumericDate(now.Add(time.Hour)) })),
+		"other key":     sign(t, jwt.SigningMethodEdDSA, otherKey, baseClaims(now)),
+		// Подмена алгоритма: HS256, где «секретом» служит открытый ключ (известен всем сервисам).
+		"HS256 with public key": sign(t, jwt.SigningMethodHS256, []byte(testKey.Public().(ed25519.PublicKey)), baseClaims(now)),
+		"HS512":                 sign(t, jwt.SigningMethodHS512, []byte(strings.Repeat("k", 32)), baseClaims(now)),
+		"alg none":              b64([]byte(`{"alg":"none","typ":"JWT"}`)) + "." + b64(claimsJSON) + ".",
+		"alg none lib":          sign(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, baseClaims(now)),
+		"other audience":        sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.Audience = jwt.ClaimStrings{"someone-else"} })),
+		"other issuer":          sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.Issuer = "evil" })),
+		"sub not uuid":          sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.Subject = "admin" })),
+		"sub nil uuid":          sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.Subject = uuid.Nil.String() })),
+		"no jti":                sign(t, jwt.SigningMethodEdDSA, testKey, mutate(func(c *jwt.RegisteredClaims) { c.ID = "" })),
+		"garbage":               "not.a.jwt",
+		"empty":                 "",
+		"tampered sub":          tamperSub(t, iss),
 	}
 	for name, tok := range cases {
 		if _, err := iss.Parse(tok); err == nil {
@@ -117,7 +121,7 @@ func TestLeeway(t *testing.T) {
 	now := time.Now()
 	c := baseClaims(now)
 	c.ExpiresAt = jwt.NewNumericDate(now.Add(-10 * time.Second)) // в пределах 30 с
-	if _, err := newTestIssuer().Parse(sign(t, jwt.SigningMethodHS256, testSecret, c)); err != nil {
+	if _, err := newTestIssuer().Parse(sign(t, jwt.SigningMethodEdDSA, testKey, c)); err != nil {
 		t.Fatalf("token within leeway rejected: %v", err)
 	}
 }
@@ -160,5 +164,20 @@ func TestRequireAuth(t *testing.T) {
 	h.ServeHTTP(rec, r)
 	if !called || seen != testUser {
 		t.Fatalf("valid token: called=%v user=%v", called, seen)
+	}
+}
+
+// Шлюз и сервисы, кроме auth, получают только открытый ключ: проверять могут, выпускать — нет.
+func TestVerifierCannotIssue(t *testing.T) {
+	v := NewTokenVerifier(testKey.Public().(ed25519.PublicKey), "microinvest-edu", "microinvest-mobile", 15*time.Minute)
+	if _, err := v.Issue(testUser); err != ErrCannotIssue {
+		t.Fatalf("verifier issued a token: %v", err)
+	}
+	tok, _ := newTestIssuer().Issue(testUser)
+	if got, err := v.Parse(tok); err != nil || got != testUser {
+		t.Fatalf("verifier rejected a valid token: %v %v", got, err)
+	}
+	if _, err := NewTokenVerifier(nil, "microinvest-edu", "microinvest-mobile", time.Minute).Parse(tok); err == nil {
+		t.Fatal("verifier without key accepted a token")
 	}
 }

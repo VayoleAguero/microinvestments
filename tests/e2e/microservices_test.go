@@ -91,6 +91,8 @@ func TestE9_NetworkSegmentation(t *testing.T) {
 			switch {
 			case strings.HasSuffix(k, "_SERVICE_KEY") && name != "gateway":
 				t.Errorf("%s получает %s", name, k)
+			case k == "JWT_PRIVATE_KEY" && name != "auth-service":
+				t.Errorf("%s получает закрытый ключ JWT (выпускать токены может только auth-service)", name)
 			case strings.Contains(s, "change_me_dev_only@") && name != "db-migrate":
 				t.Errorf("%s подключается к БД владельцем схемы (%s)", name, k)
 			case name == "calculation-rust" && (strings.Contains(k, "SECRET") || strings.Contains(k, "KEY") || strings.Contains(k, "DATABASE")):

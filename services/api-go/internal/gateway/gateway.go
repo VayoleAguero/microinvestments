@@ -97,7 +97,8 @@ func New(ctx context.Context, cfg config.Config) (*Gateway, error) {
 		go g.limiter.RunCleanup(ctx, time.Minute)
 	}
 
-	tokens := auth.NewTokenIssuer(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL)
+	// Шлюз только проверяет токены: у него открытый ключ, выпускать токены он не может.
+	tokens := auth.NewTokenVerifier(cfg.JWTPublicKey, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL)
 	requireAuth := auth.RequireAuth(tokens)
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", httpx.RoutePattern(http.HandlerFunc(healthz)))

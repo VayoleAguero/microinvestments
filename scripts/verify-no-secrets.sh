@@ -18,17 +18,18 @@ if [[ -n "$target" ]]; then
   dir_pattern() { # name regex
     local hits
     hits=$(grep -rnIE -e "$2" "$target" 2>/dev/null \
-      | grep -vE '\$a2V5a2V5a2V5a2V5|change_me_dev_only|replace_with_at_least_32_random_bytes_base64|test_only_pw|e2e_only_secret_32_bytes_minimum__|\$\{|<.*>' || true)
+      | grep -vE '\$a2V5a2V5a2V5a2V5|change_me_dev_only|replace_with_at_least_32_random_bytes_base64|test_only_pw|e2e_only_secret_32_bytes_minimum__|0/LmGf15QnRioK|k2aKrizVkr0yjuNWPfJfGUtJueY|\$\{|<.*>' || true)
     if [[ -n "$hits" ]]; then report "$1:"; echo "$hits" | cut -d: -f1,2 | sed 's/^/    /'; fi
   }
   dir_pattern "JWT_SECRET со значением"        'JWT_SECRET(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{8,}'
+  dir_pattern "JWT_PRIVATE_KEY со значением"   'JWT_PRIVATE_KEY(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{8,}'
   dir_pattern "POSTGRES_PASSWORD со значением" 'POSTGRES_PASSWORD(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{6,}'
   dir_pattern "приватный ключ"                 '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   dir_pattern "JWT-токен"                      'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.'
   dir_pattern "хеш Argon2id"                   '\$argon2id\$v=[0-9]+\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]{10,}'
   dir_pattern "заголовок Authorization"        '[Aa]uthorization["=: ]+[Bb]earer [A-Za-z0-9]'
   if [[ -f .env ]]; then
-    for var in JWT_SECRET POSTGRES_PASSWORD; do
+    for var in JWT_SECRET JWT_PRIVATE_KEY POSTGRES_PASSWORD; do
       val=$(grep -E "^$var=" .env | head -1 | cut -d= -f2-)
       [[ ${#val} -ge 6 ]] || continue
       if grep -rqF -- "$val" "$target" 2>/dev/null; then report "значение $var из .env найдено в $target"; fi
@@ -47,7 +48,7 @@ git ls-files | grep -E '\.(apk|aab|jks|keystore|p12|pem|key)$' | while read -r f
 # 2. Паттерны секретов в отслеживаемых файлах.
 # Разрешены только явно примерные/тестовые значения (см. .env.example, compose.test.yaml)
 # и синтетические хеши unit-тестов (ключ «keykey…» = $a2V5a2V5…).
-allowed='\$a2V5a2V5a2V5a2V5|change_me_dev_only|replace_with_at_least_32_random_bytes_base64|test_only_pw|e2e_only_secret_32_bytes_minimum__|\$\{|\$\$\{|<.*>'
+allowed='\$a2V5a2V5a2V5a2V5|change_me_dev_only|replace_with_at_least_32_random_bytes_base64|test_only_pw|e2e_only_secret_32_bytes_minimum__|0/LmGf15QnRioK|k2aKrizVkr0yjuNWPfJfGUtJueY|\$\{|\$\$\{|<.*>'
 check_pattern() { # name regex
   local hits
   hits=$(git grep -nIE -e "$2" -- . ':!scripts/verify-no-secrets.sh' ':!*.lock' ':!mobile/pubspec.lock' | grep -vE "$allowed" || true)
@@ -56,6 +57,8 @@ check_pattern() { # name regex
   fi
 }
 check_pattern "JWT_SECRET со значением"        'JWT_SECRET(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{8,}'
+check_pattern "JWT_PRIVATE_KEY со значением"   'JWT_PRIVATE_KEY(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{8,}'
+check_pattern "JWT_PRIVATE_KEY со значением"   'JWT_PRIVATE_KEY(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{8,}'
 check_pattern "POSTGRES_PASSWORD со значением" 'POSTGRES_PASSWORD(=|:[[:space:]]+)["'"'"']?[A-Za-z0-9+/_-]{6,}'
 check_pattern "приватный ключ"                 '-----BEGIN [A-Z ]*PRIVATE KEY-----'
 check_pattern "JWT-токен"                      'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.'
@@ -87,7 +90,7 @@ done
 # 4. APK (после сборки в P7/P9).
 for apk in mobile/build/app/outputs/flutter-apk/*.apk; do
   [[ -f "$apk" ]] || continue
-  if unzip -p "$apk" 2>/dev/null | LC_ALL=C grep -aqE 'JWT_SECRET|POSTGRES_PASSWORD|change_me_dev_only|test_only_pw|e2e_only_secret'; then
+  if unzip -p "$apk" 2>/dev/null | LC_ALL=C grep -aqE 'JWT_SECRET|JWT_PRIVATE_KEY|POSTGRES_PASSWORD|change_me_dev_only|test_only_pw|e2e_only_secret'; then
     report "секрет в $apk"
   else
     echo "ok   $apk без секретов"

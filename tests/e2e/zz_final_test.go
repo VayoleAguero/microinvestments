@@ -55,11 +55,11 @@ func TestNFR01_NoSecretsInLogs(t *testing.T) {
 		}
 	}
 	for name, re := range map[string]*regexp.Regexp{
-		"JWT":             regexp.MustCompile(`eyJ[A-Za-z0-9_-]{10,}\.`),
-		"Argon2id":        regexp.MustCompile(`\$argon2id\$`),
-		"Authorization":   regexp.MustCompile(`(?i)authorization["=: ]+bearer`),
-		"тестовый секрет": regexp.MustCompile(regexp.QuoteMeta(jwtSecret)),
-		"пароль БД":       regexp.MustCompile(`test_only_pw`),
+		"JWT":               regexp.MustCompile(`eyJ[A-Za-z0-9_-]{10,}\.`),
+		"Argon2id":          regexp.MustCompile(`\$argon2id\$`),
+		"Authorization":     regexp.MustCompile(`(?i)authorization["=: ]+bearer`),
+		"закрытый ключ JWT": regexp.MustCompile(regexp.QuoteMeta(jwtPrivateSeed)),
+		"пароль БД":         regexp.MustCompile(`test_only_pw`),
 		// E9: пароли ролей сервисов и ключи подписи шлюза.
 		"пароль роли сервиса": regexp.MustCompile(`test_only_[a-z]+_pw`),
 		"ключ подписи":        regexp.MustCompile(`test_only_[a-z]+_service_key`),

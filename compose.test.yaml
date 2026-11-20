@@ -28,7 +28,8 @@ x-go-env: &go-env
   APP_ENV: test
   API_ADDR: :8080
   LOG_LEVEL: info
-  JWT_SECRET: e2e_only_secret_32_bytes_minimum__
+  # Пара Ed25519 только для тестового стенда (не секрет); закрытый ключ — только у auth-service.
+  JWT_PUBLIC_KEY: Cw0Ey68dYpwiLkiOaAmeQv9ZufW+QEotqn08HnXhxC8=
   JWT_ISSUER: microinvest-edu
   JWT_AUDIENCE: microinvest-mobile
   JWT_TTL: 15m
@@ -90,6 +91,7 @@ services:
     environment:
       <<: *go-env
       DATABASE_URL: postgres://svc_auth:test_only_auth_pw@postgres:5432/microinvest_test?sslmode=disable
+      JWT_PRIVATE_KEY: k2aKrizVkr0yjuNWPfJfGUtJueY+aqP1OMd7fQg1Qvg=
       INTERNAL_AUTH_KEY: test_only_auth_service_key_32_bytes__
       RATE_LIMIT_AUTH_PER_MIN: "5"
       ARGON2_MEMORY_KIB: "19456"

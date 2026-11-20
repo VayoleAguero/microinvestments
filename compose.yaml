@@ -9,7 +9,8 @@
 #   calc     — projection-service ↔ calculation-rust (internal);
 #   egress   — portfolio-service ↔ интернет (MOEX ISS).
 # Секреты передаются каждому контейнеру поимённо (env_file не используется): сервис получает
-# только свой пароль БД и свой ключ подписи, ключи всех сервисов — только у шлюза.
+# только свой пароль БД и свой ключ подписи, ключи всех сервисов — только у шлюза,
+# закрытый ключ JWT — только у auth-service (остальные получают открытый и лишь проверяют токены).
 name: microinvest
 
 x-go-service: &go-service
@@ -31,7 +32,8 @@ x-go-env: &go-env
   APP_ENV: ${APP_ENV:-dev}
   API_ADDR: :8080
   LOG_LEVEL: ${LOG_LEVEL:-info}
-  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+  # Открытый ключ проверки JWT (EdDSA) — у всех Go-процессов; закрытый — только у auth-service.
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY is required}
   JWT_ISSUER: ${JWT_ISSUER:-microinvest-edu}
   JWT_AUDIENCE: ${JWT_AUDIENCE:-microinvest-mobile}
   JWT_TTL: ${JWT_TTL:-15m}
@@ -72,7 +74,7 @@ services:
 
   calculation-rust:
     build: ./services/calculation-rust
-    # Только явные переменные: Rust не должен видеть DATABASE_URL, JWT_SECRET и прочие секреты
+    # Только явные переменные: Rust не должен видеть DATABASE_URL, ключи JWT и прочие секреты
     environment:
       CALC_BIND_ADDR: 0.0.0.0:8081
       RUST_LOG: ${RUST_LOG:-info}
@@ -98,6 +100,8 @@ services:
     environment:
       <<: *go-env
       DATABASE_URL: postgres://svc_auth:${DB_PASSWORD_AUTH}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      # Единственный процесс, который может выпускать токены (E9).
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?JWT_PRIVATE_KEY is required}
       INTERNAL_AUTH_KEY: ${AUTH_SERVICE_KEY:?AUTH_SERVICE_KEY is required}
       RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-5}
       ARGON2_MEMORY_KIB: ${ARGON2_MEMORY_KIB:-65536}

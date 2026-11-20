@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"crypto/ed25519"
 	"net/url"
 	"strconv"
 	"strings"
@@ -103,6 +104,7 @@ func TestNFR02_ForeignResources404(t *testing.T) {
 // Сценарий 3: поддельные, чужие и истёкшие JWT → 401.
 func TestNFR01_JWTRejected(t *testing.T) {
 	u := register(t)
+	key := jwtKey(t)
 	hs := map[string]any{"alg": "HS256", "typ": "JWT"}
 	expired := claimsFor(u.userID)
 	expired["iat"], expired["exp"] = time.Now().Add(-2*time.Hour).Unix(), time.Now().Add(-time.Hour).Unix()
@@ -110,21 +112,27 @@ func TestNFR01_JWTRejected(t *testing.T) {
 	wrongAud["aud"] = "someone-else"
 	wrongIss["iss"] = "evil-issuer"
 	delete(noExp, "exp")
-	valid := forge(hs, claimsFor(u.userID), jwtSecret)
+	valid := forgeEdDSA(claimsFor(u.userID), key)
 	parts := strings.Split(valid, ".")
+	_, otherKey, _ := ed25519.GenerateKey(nil)
+	pub := key.Public().(ed25519.PublicKey)
 
 	tokens := map[string]string{
 		"нет токена":            "",
 		"мусор":                 "not-a-jwt",
 		"пустая подпись":        parts[0] + "." + parts[1] + ".",
-		"подпись от другого":    forge(hs, claimsFor(u.userID), "another_secret_32_bytes_minimum___"),
+		"подпись другим ключом": forgeEdDSA(claimsFor(u.userID), otherKey),
 		"alg=none":              forge(map[string]any{"alg": "none", "typ": "JWT"}, claimsFor(u.userID), ""),
 		"alg=HS512":             strings.Replace(valid, parts[0], b64([]byte(`{"alg":"HS512","typ":"JWT"}`)), 1),
-		"истёкший":              forge(hs, expired, jwtSecret),
-		"чужой aud":             forge(hs, wrongAud, jwtSecret),
-		"чужой iss":             forge(hs, wrongIss, jwtSecret),
-		"без exp":               forge(hs, noExp, jwtSecret),
-		"изменён sub в payload": parts[0] + "." + b64([]byte(`{"sub":"00000000-0000-4000-8000-000000000000"}`)) + "." + parts[2],
+		// E9: подмена алгоритма — HS256, где секретом служит открытый ключ, известный всем сервисам.
+		"HS256 открытым ключом": forge(hs, claimsFor(u.userID), string(pub)),
+		// E9: прежний общий секрет HS256 больше не принимается.
+		"HS256 прежним секретом": forge(hs, claimsFor(u.userID), "e2e_only_secret_32_bytes_minimum__"),
+		"истёкший":               forgeEdDSA(expired, key),
+		"чужой aud":              forgeEdDSA(wrongAud, key),
+		"чужой iss":              forgeEdDSA(wrongIss, key),
+		"без exp":                forgeEdDSA(noExp, key),
+		"изменён sub в payload":  parts[0] + "." + b64([]byte(`{"sub":"00000000-0000-4000-8000-000000000000"}`)) + "." + parts[2],
 	}
 	for name, tok := range tokens {
 		c := anon()
@@ -136,7 +144,7 @@ func TestNFR01_JWTRejected(t *testing.T) {
 			t.Errorf("%s: error.code = %q", name, code)
 		}
 	}
-	// Контроль: правильно подписанный тестовым секретом токен принимается.
+	// Контроль: токен, подписанный закрытым ключом тестового стенда, принимается.
 	c := anon()
 	c.token = valid
 	expect(t, c.do(t, "GET", "/api/v1/me", nil, ""), 200, "валидный токен")

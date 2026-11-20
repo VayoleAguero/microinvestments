@@ -11,7 +11,7 @@
 Один раз:
 
 ```bash
-cp .env.example .env                 # задать JWT_SECRET и пароль БД
+cp .env.example .env                 # задать ключи JWT (go run ./cmd/jwtkeygen) и пароли БД
 bash scripts/local.sh db-init        # роли и БД; пароль суперпользователя — в .env.pgsuper
 ```
 

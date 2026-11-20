@@ -5,6 +5,7 @@ package testutil
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -57,13 +58,17 @@ func TestDB(t testing.TB) *sql.DB {
 	return db
 }
 
+// JWTKey — ключ подписи JWT integration-тестов (детерминированный, только для одноразовой БД).
+var JWTKey = ed25519.NewKeyFromSeed([]byte("integration-test-jwt-seed-32byte"))
+
 // Config — конфигурация для тестового сервера (сниженные параметры Argon2id).
 func Config(dsn string) config.Config {
 	return config.Config{
 		AppEnv:         "test",
 		Addr:           "127.0.0.1:0",
 		DatabaseURL:    dsn,
-		JWTSecret:      []byte("integration-test-secret-0123456789abcdef"),
+		JWTPrivateKey:  JWTKey,
+		JWTPublicKey:   JWTKey.Public().(ed25519.PublicKey),
 		JWTIssuer:      "microinvest-edu",
 		JWTAudience:    "microinvest-mobile",
 		JWTTTL:         15 * time.Minute,
