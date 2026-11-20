@@ -242,8 +242,8 @@ func LoadService(service string, lookup LookupFunc) (Config, error) {
 			seen[key] = prefix + "KEY"
 			c.Upstreams = append(c.Upstreams, up)
 		}
-		c.GatewayRatePerSec = intVal("GATEWAY_RATE_LIMIT_PER_SEC", 20, 0, 100000)
-		c.GatewayBurst = intVal("GATEWAY_RATE_LIMIT_BURST", 40, 1, 200000)
+		c.GatewayRatePerSec = intVal("GATEWAY_RATE_LIMIT_PER_SEC", 50, 0, 100000)
+		c.GatewayBurst = intVal("GATEWAY_RATE_LIMIT_BURST", 100, 1, 200000)
 	default:
 		c.InternalKey = checkKey("INTERNAL_AUTH_KEY", required("INTERNAL_AUTH_KEY"))
 	}

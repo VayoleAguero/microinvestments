@@ -88,7 +88,7 @@ func TestLoadServiceRequirements(t *testing.T) {
 		t.Fatalf("gateway без DATABASE_URL должен загружаться: %v", err)
 	}
 	if len(c.Upstreams) != 4 || c.Upstreams[0].URL != "http://auth-service:8080" || c.DatabaseURL != "" ||
-		c.GatewayRatePerSec != 20 || c.GatewayBurst != 40 {
+		c.GatewayRatePerSec != 50 || c.GatewayBurst != 100 {
 		t.Fatalf("gateway: %+v", c)
 	}
 	dup := map[string]string{}

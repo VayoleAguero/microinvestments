@@ -4,11 +4,34 @@
 #   TEST_DATABASE_URL=postgres://test:test_only_pw@127.0.0.1:15432/microinvest_test?sslmode=disable \
 #   TEST_CALCULATION_URL=http://127.0.0.1:18081 \
 #     go test -tags=integration ./...      (в services/api-go)
-# Учётные данные ниже — только для одноразовой локальной БД, не секрет.
-# Порты опубликованы только на 127.0.0.1 и только в тестовом стенде; в production-like
-# compose.yaml Rust наружу не публикуется. api-go (18080) — для e2e и smoke (P8):
+# Учётные данные и ключи ниже — только для одноразовой локальной БД, не секрет.
+# Сети и роли — как в compose.yaml (E9). Дополнительно postgres и calculation-rust подключены к
+# сети default и опубликованы на 127.0.0.1 — только для integration-тестов Go (make test-integration).
+# gateway (18080) — для e2e и smoke (P8):
 #   docker compose -p microinvest-test -f compose.test.yaml up -d --build --wait
 name: microinvest-test
+
+x-go-service: &go-service
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 200
+  mem_limit: 256m
+  healthcheck:
+    test: ["CMD", "/app/service", "healthcheck"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+
+x-go-env: &go-env
+  APP_ENV: test
+  API_ADDR: :8080
+  LOG_LEVEL: info
+  JWT_SECRET: e2e_only_secret_32_bytes_minimum__
+  JWT_ISSUER: microinvest-edu
+  JWT_AUDIENCE: microinvest-mobile
+  JWT_TTL: 15m
 
 services:
   postgres:
@@ -19,6 +42,7 @@ services:
       POSTGRES_PASSWORD: test_only_pw
     tmpfs:
       - /var/lib/postgresql/data
+    networks: [data, default]
     ports:
       - "127.0.0.1:15432:5432"
     healthcheck:
@@ -34,6 +58,11 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable
+      DB_PASSWORD_AUTH: test_only_auth_pw
+      DB_PASSWORD_PORTFOLIO: test_only_portfolio_pw
+      DB_PASSWORD_PROJECTION: test_only_projection_pw
+      DB_PASSWORD_LEARNING: test_only_learning_pw
+    networks: [data]
     restart: "no"
 
   # Живой Rust для golden end-to-end тестов Go (P5): тот же образ, что и в compose.yaml.
@@ -42,9 +71,11 @@ services:
     environment:
       CALC_BIND_ADDR: 0.0.0.0:8081
       RUST_LOG: warn
+    networks: [calc, default]
     ports:
       - "127.0.0.1:18081:8081"
     read_only: true
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -53,37 +84,87 @@ services:
       timeout: 3s
       retries: 20
 
-  # Go API для e2e/smoke (P8): те же образы, одноразовая БД, малый лимит входов.
-  api-go:
-    build: ./services/api-go
+  auth-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: auth-service } }
     environment:
-      APP_ENV: test
-      API_ADDR: :8080
-      DATABASE_URL: postgres://test:test_only_pw@postgres:5432/microinvest_test?sslmode=disable
-      JWT_SECRET: e2e_only_secret_32_bytes_minimum__
-      JWT_ISSUER: microinvest-edu
-      JWT_AUDIENCE: microinvest-mobile
-      JWT_TTL: 15m
-      CALCULATION_URL: http://calculation-rust:8081
-      MARKET_DATA_URL: "off"
-      PASS_PERCENT: "60"
+      <<: *go-env
+      DATABASE_URL: postgres://svc_auth:test_only_auth_pw@postgres:5432/microinvest_test?sslmode=disable
+      INTERNAL_AUTH_KEY: test_only_auth_service_key_32_bytes__
       RATE_LIMIT_AUTH_PER_MIN: "5"
       ARGON2_MEMORY_KIB: "19456"
       ARGON2_TIME: "2"
       ARGON2_THREADS: "1"
-      LOG_LEVEL: info
+    networks: [services, data]
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+
+  portfolio-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: portfolio-service } }
+    environment:
+      <<: *go-env
+      DATABASE_URL: postgres://svc_portfolio:test_only_portfolio_pw@postgres:5432/microinvest_test?sslmode=disable
+      INTERNAL_AUTH_KEY: test_only_portfolio_service_key_32_b
+      MARKET_DATA_URL: "off"
+    networks: [services, data]
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+
+  projection-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: projection-service } }
+    environment:
+      <<: *go-env
+      DATABASE_URL: postgres://svc_projection:test_only_projection_pw@postgres:5432/microinvest_test?sslmode=disable
+      INTERNAL_AUTH_KEY: test_only_projection_service_key_32b
+      CALCULATION_URL: http://calculation-rust:8081
+    networks: [services, data, calc]
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+      calculation-rust: { condition: service_started }
+
+  learning-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: learning-service } }
+    environment:
+      <<: *go-env
+      DATABASE_URL: postgres://svc_learning:test_only_learning_pw@postgres:5432/microinvest_test?sslmode=disable
+      INTERNAL_AUTH_KEY: test_only_learning_service_key_32_by
+      PASS_PERCENT: "60"
+    networks: [services, data]
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+
+  # Шлюз для e2e/smoke (P8, E9): те же образы, одноразовая БД, малый лимит входов.
+  # Лимит на IP высокий, чтобы не мешать e2e; нагрузочный тест отключает его (=0).
+  gateway:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: gateway } }
+    environment:
+      <<: *go-env
+      AUTH_SERVICE_URL: http://auth-service:8080
+      PORTFOLIO_SERVICE_URL: http://portfolio-service:8080
+      PROJECTION_SERVICE_URL: http://projection-service:8080
+      LEARNING_SERVICE_URL: http://learning-service:8080
+      AUTH_SERVICE_KEY: test_only_auth_service_key_32_bytes__
+      PORTFOLIO_SERVICE_KEY: test_only_portfolio_service_key_32_b
+      PROJECTION_SERVICE_KEY: test_only_projection_service_key_32b
+      LEARNING_SERVICE_KEY: test_only_learning_service_key_32_by
+      GATEWAY_RATE_LIMIT_PER_SEC: ${GATEWAY_RATE_LIMIT_PER_SEC:-1000}
+      GATEWAY_RATE_LIMIT_BURST: ${GATEWAY_RATE_LIMIT_BURST:-2000}
+    networks: [edge, services]
     ports:
       - "127.0.0.1:18080:8080"
     depends_on:
-      db-migrate:
-        condition: service_completed_successfully
-      calculation-rust:
-        condition: service_started
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD", "/app/api", "healthcheck"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
+      auth-service: { condition: service_started }
+      portfolio-service: { condition: service_started }
+      projection-service: { condition: service_started }
+      learning-service: { condition: service_started }
+
+networks:
+  default: {}
+  edge: {}
+  services: { internal: true }
+  data: { internal: true }
+  calc: { internal: true }

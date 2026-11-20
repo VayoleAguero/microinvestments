@@ -1,7 +1,40 @@
-# MicroInvest Edu — production-like локальный стенд.
-# Публикуется наружу только Go API. PostgreSQL и Rust доступны
-# лишь внутри сети Compose. Для разработки: compose.dev.yaml (make up-dev).
+# MicroInvest Edu — production-like локальный стенд (E9: Go-часть — шлюз и 4 микросервиса).
+# Наружу публикуется только gateway:8080. Остальные сервисы, PostgreSQL и Rust доступны лишь
+# внутри своих сетей Compose (сегментация ниже). Для разработки: compose.dev.yaml (make up-dev).
+#
+# Сети (internal: true — без выхода наружу и без публикации портов):
+#   edge     — gateway ↔ хост (порт 8080);
+#   services — gateway ↔ микросервисы (internal);
+#   data     — микросервисы и db-migrate ↔ PostgreSQL (internal);
+#   calc     — projection-service ↔ calculation-rust (internal);
+#   egress   — portfolio-service ↔ интернет (MOEX ISS).
+# Секреты передаются каждому контейнеру поимённо (env_file не используется): сервис получает
+# только свой пароль БД и свой ключ подписи, ключи всех сервисов — только у шлюза.
 name: microinvest
+
+x-go-service: &go-service
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 200
+  mem_limit: 256m
+  healthcheck:
+    test: ["CMD", "/app/service", "healthcheck"]
+    interval: 10s
+    timeout: 3s
+    retries: 5
+  stop_grace_period: 15s
+  restart: unless-stopped
+
+x-go-env: &go-env
+  APP_ENV: ${APP_ENV:-dev}
+  API_ADDR: :8080
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+  JWT_ISSUER: ${JWT_ISSUER:-microinvest-edu}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-microinvest-mobile}
+  JWT_TTL: ${JWT_TTL:-15m}
 
 services:
   postgres:
@@ -12,6 +45,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -21,6 +55,7 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  # Миграции, seed и роли сервисов (db/scripts/service_roles.sql) — под владельцем схемы.
   db-migrate:
     build: ./db
     depends_on:
@@ -28,19 +63,28 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DB_PASSWORD_AUTH: ${DB_PASSWORD_AUTH:?DB_PASSWORD_AUTH is required}
+      DB_PASSWORD_PORTFOLIO: ${DB_PASSWORD_PORTFOLIO:?DB_PASSWORD_PORTFOLIO is required}
+      DB_PASSWORD_PROJECTION: ${DB_PASSWORD_PROJECTION:?DB_PASSWORD_PROJECTION is required}
+      DB_PASSWORD_LEARNING: ${DB_PASSWORD_LEARNING:?DB_PASSWORD_LEARNING is required}
+    networks: [data]
     restart: "no"
 
   calculation-rust:
     build: ./services/calculation-rust
-    # Только явные переменные: Rust не должен видеть DATABASE_URL, JWT_SECRET и прочие секреты (env_file не используется)
+    # Только явные переменные: Rust не должен видеть DATABASE_URL, JWT_SECRET и прочие секреты
     environment:
       CALC_BIND_ADDR: 0.0.0.0:8081
       RUST_LOG: ${RUST_LOG:-info}
     expose:
-      - "8081"   # только внутри сети Compose; ports: не публикуется
+      - "8081"   # только в сети calc; ports: не публикуется
+    networks: [calc]
     read_only: true
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 128m
     healthcheck:
       test: ["CMD", "/app/calculation-rust", "--healthcheck"]
       interval: 10s
@@ -48,31 +92,99 @@ services:
       retries: 5
     restart: unless-stopped
 
-  api-go:
-    build: ./services/api-go
-    env_file: .env
+  auth-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: auth-service } }
     environment:
-      # Внутренний адрес Rust по имени сервиса (перекрывает значение из .env)
-      CALCULATION_URL: http://calculation-rust:8081
-      MARKET_DATA_URL: ${MARKET_DATA_URL:-https://iss.moex.com/iss}
-    ports:
-      - "8080:8080"   # единственный сервис, доступный снаружи
+      <<: *go-env
+      DATABASE_URL: postgres://svc_auth:${DB_PASSWORD_AUTH}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      INTERNAL_AUTH_KEY: ${AUTH_SERVICE_KEY:?AUTH_SERVICE_KEY is required}
+      RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-5}
+      ARGON2_MEMORY_KIB: ${ARGON2_MEMORY_KIB:-65536}
+      ARGON2_TIME: ${ARGON2_TIME:-2}
+      ARGON2_THREADS: ${ARGON2_THREADS:-1}
+    expose: ["8080"]
+    networks: [services, data]
     depends_on:
       db-migrate:
         condition: service_completed_successfully
-      # service_started, а НЕ service_healthy: Go обязан стартовать и работать без Rust (§2)
+
+  portfolio-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: portfolio-service } }
+    environment:
+      <<: *go-env
+      DATABASE_URL: postgres://svc_portfolio:${DB_PASSWORD_PORTFOLIO}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      INTERNAL_AUTH_KEY: ${PORTFOLIO_SERVICE_KEY:?PORTFOLIO_SERVICE_KEY is required}
+      MARKET_DATA_URL: ${MARKET_DATA_URL:-https://iss.moex.com/iss}
+    expose: ["8080"]
+    networks: [services, data, egress]
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+
+  projection-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: projection-service } }
+    environment:
+      <<: *go-env
+      DATABASE_URL: postgres://svc_projection:${DB_PASSWORD_PROJECTION}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      INTERNAL_AUTH_KEY: ${PROJECTION_SERVICE_KEY:?PROJECTION_SERVICE_KEY is required}
+      CALCULATION_URL: http://calculation-rust:8081
+    expose: ["8080"]
+    networks: [services, data, calc]
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      # service_started, а НЕ service_healthy: сервис обязан стартовать и работать без Rust (§2)
       calculation-rust:
         condition: service_started
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD", "/app/api", "healthcheck"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    stop_grace_period: 15s
-    restart: unless-stopped
+
+  learning-service:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: learning-service } }
+    environment:
+      <<: *go-env
+      DATABASE_URL: postgres://svc_learning:${DB_PASSWORD_LEARNING}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      INTERNAL_AUTH_KEY: ${LEARNING_SERVICE_KEY:?LEARNING_SERVICE_KEY is required}
+      PASS_PERCENT: ${PASS_PERCENT:-60}
+    expose: ["8080"]
+    networks: [services, data]
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+
+  gateway:
+    <<: *go-service
+    build: { context: ./services/api-go, args: { SERVICE: gateway } }
+    environment:
+      <<: *go-env
+      AUTH_SERVICE_URL: http://auth-service:8080
+      PORTFOLIO_SERVICE_URL: http://portfolio-service:8080
+      PROJECTION_SERVICE_URL: http://projection-service:8080
+      LEARNING_SERVICE_URL: http://learning-service:8080
+      AUTH_SERVICE_KEY: ${AUTH_SERVICE_KEY}
+      PORTFOLIO_SERVICE_KEY: ${PORTFOLIO_SERVICE_KEY}
+      PROJECTION_SERVICE_KEY: ${PROJECTION_SERVICE_KEY}
+      LEARNING_SERVICE_KEY: ${LEARNING_SERVICE_KEY}
+      GATEWAY_RATE_LIMIT_PER_SEC: ${GATEWAY_RATE_LIMIT_PER_SEC:-50}
+      GATEWAY_RATE_LIMIT_BURST: ${GATEWAY_RATE_LIMIT_BURST:-100}
+    ports:
+      - "8080:8080"   # единственный порт, доступный снаружи
+    networks: [edge, services]
+    depends_on:
+      # service_started: шлюз стартует и отвечает 503 по маршрутам недоступного сервиса
+      auth-service: { condition: service_started }
+      portfolio-service: { condition: service_started }
+      projection-service: { condition: service_started }
+      learning-service: { condition: service_started }
+
+networks:
+  edge: {}
+  services: { internal: true }
+  data: { internal: true }
+  calc: { internal: true }
+  egress: {}
 
 volumes:
   pgdata: {}
