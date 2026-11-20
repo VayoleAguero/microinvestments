@@ -133,7 +133,7 @@ step "13: Rust запущен — прогноз работает; переза�
 "${COMPOSE[@]}" start calculation-rust >/dev/null 2>&1
 wait_ready up
 req 200 POST /api/v1/projections "$PROJ"
-"${COMPOSE[@]}" restart api-go >/dev/null 2>&1
+"${COMPOSE[@]}" restart gateway auth-service portfolio-service projection-service learning-service >/dev/null 2>&1
 wait_ready up
 req 200 GET "/api/v1/portfolios/$PORTFOLIO"
 check "после перезапуска Go сумма 1600.00" '.total_contributed == "1600.00"'

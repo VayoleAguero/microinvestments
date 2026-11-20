@@ -38,7 +38,9 @@ var (
 	standKind = env("E2E_STAND", "docker")
 	jwtSecret = env("E2E_JWT_SECRET", "e2e_only_secret_32_bytes_minimum__") // из compose.test.yaml
 	issuer    = "microinvest-edu"
-	audience  = "microinvest-mobile"
+	// Go-часть (E9): шлюз и микросервисы — имена сервисов compose.test.yaml.
+	goServices = []string{"gateway", "auth-service", "portfolio-service", "projection-service", "learning-service"}
+	audience   = "microinvest-mobile"
 
 	// Все пароли тестов — для проверки логов (сценарий 17).
 	passwordsMu sync.Mutex
@@ -307,8 +309,8 @@ func localStand(t *testing.T, args ...string) string {
 	t.Helper()
 	var cmd []string
 	switch {
-	case len(args) == 2 && strings.Contains("stop start restart pause unpause", args[0]):
-		cmd = []string{"ctl", "test", args[0], args[1]}
+	case len(args) >= 2 && strings.Contains("stop start restart pause unpause", args[0]):
+		cmd = append([]string{"ctl", "test", args[0]}, args[1:]...)
 	case len(args) >= 2 && args[0] == "logs" && args[1] == "--no-color":
 		cmd = append([]string{"logs", "test"}, args[2:]...)
 	case len(args) >= 4 && args[0] == "exec" && args[2] == "postgres" && args[3] == "psql":

@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Локальный запуск без Docker: PostgreSQL установлен на хосте, Go API и Rust — нативные процессы.
-# Стенды:
-#   main — как compose.yaml:      API 127.0.0.1:8080, Rust 127.0.0.1:8081, БД из .env (POSTGRES_*)
-#   test — как compose.test.yaml: API 127.0.0.1:18080, Rust 127.0.0.1:18081, БД microinvest_test
+# Локальный запуск без Docker: PostgreSQL установлен на хосте, Go-сервисы и Rust — нативные процессы.
+# Стенды (E9: Go-часть — шлюз и 4 микросервиса):
+#   main — как compose.yaml:      шлюз 127.0.0.1:8080, сервисы 8091–8094, Rust 8081, БД из .env (POSTGRES_*)
+#   test — как compose.test.yaml: шлюз 127.0.0.1:18080, сервисы 18091–18094, Rust 18081, БД microinvest_test
 # Всё слушает только loopback (эмулятор Android ходит на 10.0.2.2 = loopback хоста).
+# Упрощение локального стенда: сетей Compose и отдельных ролей БД нет — все сервисы
+# подключаются владельцем схемы; подпись шлюза (svcauth) работает так же, как в Docker.
 #
-#   bash scripts/local.sh build                   # go build + cargo build --release
+#   bash scripts/local.sh build                   # go build (5 команд) + cargo build --release
 #   bash scripts/local.sh db-init                 # роли и БД (нужен пароль суперпользователя)
 #   bash scripts/local.sh up   [main|test]        # миграции + seed + запуск, ожидание /readyz
 #   bash scripts/local.sh down [main|test|all]
-#   bash scripts/local.sh ctl  <stand> stop|start|restart|pause|unpause <api-go|calculation-rust>
+#   bash scripts/local.sh ctl  <stand> stop|start|restart|pause|unpause <svc...>
+#        svc: gateway auth-service portfolio-service projection-service learning-service
+#             calculation-rust; api-go — все пять Go-сервисов
 #   bash scripts/local.sh logs <stand> <svc...>
 #   bash scripts/local.sh psql <stand> -c 'SQL'
 #   bash scripts/local.sh reset-test              # пересоздать microinvest_test (только *_test)
@@ -37,8 +41,11 @@ MIGRATE="${MIGRATE:-$(command -v migrate || echo "$HOME/go/bin/migrate$EXE")}"
 PGHOST_LOCAL="${PGHOST_LOCAL:-127.0.0.1}"
 PGPORT_LOCAL="${PGPORT_LOCAL:-5432}"
 
-API_BIN="$ROOT/services/api-go/bin/api$EXE"
+GO_BIN_DIR="$ROOT/services/api-go/bin"
 CALC_BIN="$ROOT/services/calculation-rust/target/release/calculation-rust$EXE"
+# Порядок запуска: сначала микросервисы, затем шлюз.
+MICROSERVICES=(auth-service portfolio-service projection-service learning-service)
+GO_SERVICES=("${MICROSERVICES[@]}" gateway)
 
 die() { echo "local: $*" >&2; exit 1; }
 
@@ -50,25 +57,38 @@ load_env() {
   set +a
 }
 
-# Параметры стенда: порты, DSN, переменные Go.
+# Параметры стенда: порты, DSN, переменные Go, ключи подписи шлюза.
 stand() {
   case "$1" in
     main)
       load_env
-      API_PORT=8080 CALC_PORT=8081
+      API_PORT=8080 CALC_PORT=8081 SVC_BASE=8090
       DSN="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$PGHOST_LOCAL:$PGPORT_LOCAL/$POSTGRES_DB?sslmode=disable"
-      GO_ENV=(APP_ENV="$APP_ENV" JWT_SECRET="$JWT_SECRET" JWT_ISSUER="$JWT_ISSUER" JWT_AUDIENCE="$JWT_AUDIENCE"
-        JWT_TTL="$JWT_TTL" PASS_PERCENT="$PASS_PERCENT" RATE_LIMIT_AUTH_PER_MIN="$RATE_LIMIT_AUTH_PER_MIN"
-        ARGON2_MEMORY_KIB="$ARGON2_MEMORY_KIB" ARGON2_TIME="$ARGON2_TIME" ARGON2_THREADS="$ARGON2_THREADS"
-        LOG_LEVEL="$LOG_LEVEL")
+      GO_ENV=(APP_ENV="${APP_ENV:-dev}" JWT_SECRET="$JWT_SECRET" JWT_ISSUER="${JWT_ISSUER:-microinvest-edu}"
+        JWT_AUDIENCE="${JWT_AUDIENCE:-microinvest-mobile}" JWT_TTL="${JWT_TTL:-15m}" PASS_PERCENT="${PASS_PERCENT:-60}"
+        RATE_LIMIT_AUTH_PER_MIN="${RATE_LIMIT_AUTH_PER_MIN:-5}" ARGON2_MEMORY_KIB="${ARGON2_MEMORY_KIB:-65536}"
+        ARGON2_TIME="${ARGON2_TIME:-2}" ARGON2_THREADS="${ARGON2_THREADS:-1}" LOG_LEVEL="${LOG_LEVEL:-info}")
+      declare -gA SVC_KEY=(
+        [auth-service]="${AUTH_SERVICE_KEY:?нет AUTH_SERVICE_KEY в .env (см. .env.example)}"
+        [portfolio-service]="${PORTFOLIO_SERVICE_KEY:?нет PORTFOLIO_SERVICE_KEY в .env}"
+        [projection-service]="${PROJECTION_SERVICE_KEY:?нет PROJECTION_SERVICE_KEY в .env}"
+        [learning-service]="${LEARNING_SERVICE_KEY:?нет LEARNING_SERVICE_KEY в .env}")
+      GW_ENV=(GATEWAY_RATE_LIMIT_PER_SEC="${GATEWAY_RATE_LIMIT_PER_SEC:-50}" GATEWAY_RATE_LIMIT_BURST="${GATEWAY_RATE_LIMIT_BURST:-100}")
       RUST_LOG_LEVEL="${RUST_LOG:-info}"
       ;;
     test)
-      API_PORT=18080 CALC_PORT=18081
+      API_PORT=18080 CALC_PORT=18081 SVC_BASE=18090
       DSN="postgres://test:test_only_pw@$PGHOST_LOCAL:$PGPORT_LOCAL/microinvest_test?sslmode=disable"
       GO_ENV=(APP_ENV=test JWT_SECRET=e2e_only_secret_32_bytes_minimum__ JWT_ISSUER=microinvest-edu
         JWT_AUDIENCE=microinvest-mobile JWT_TTL=15m PASS_PERCENT=60 RATE_LIMIT_AUTH_PER_MIN=5
         ARGON2_MEMORY_KIB=19456 ARGON2_TIME=2 ARGON2_THREADS=1 LOG_LEVEL=info)
+      # Те же тестовые ключи, что в compose.test.yaml (не секрет).
+      declare -gA SVC_KEY=(
+        [auth-service]=test_only_auth_service_key_32_bytes__
+        [portfolio-service]=test_only_portfolio_service_key_32_b
+        [projection-service]=test_only_projection_service_key_32b
+        [learning-service]=test_only_learning_service_key_32_by)
+      GW_ENV=(GATEWAY_RATE_LIMIT_PER_SEC=1000 GATEWAY_RATE_LIMIT_BURST=2000)
       RUST_LOG_LEVEL=warn
       ;;
     *) die "стенд '$1': ожидался main или test" ;;
@@ -107,10 +127,33 @@ wait_port() {
   return 1
 }
 
+go_bin() { [[ -x "$GO_BIN_DIR/$1$EXE" ]] || die "нет $GO_BIN_DIR/$1$EXE — bash scripts/local.sh build"; }
+
+svc_port() {
+  case "$1" in
+    gateway) echo "$API_PORT" ;;
+    auth-service) echo $((SVC_BASE + 1)) ;;
+    portfolio-service) echo $((SVC_BASE + 2)) ;;
+    projection-service) echo $((SVC_BASE + 3)) ;;
+    learning-service) echo $((SVC_BASE + 4)) ;;
+    calculation-rust) echo "$CALC_PORT" ;;
+    *) die "сервис '$1'" ;;
+  esac
+}
+
+# api-go — псевдоним всех Go-сервисов (совместимость с e2e и приёмкой до E9).
+expand_svcs() {
+  local s
+  for s in "$@"; do
+    if [[ $s == api-go ]]; then printf '%s\n' "${GO_SERVICES[@]}"; else printf '%s\n' "$s"; fi
+  done
+}
+
 start_svc() {
   local svc=$1 log="$RUN/$NAME-$1.log"
   [[ -z "$(port_pids "$(svc_port "$svc")")" ]] || return 0
-  local -a envs
+  local -a envs gw=()
+  local s n
   mapfile -t envs < <(base_env)
   case "$svc" in
     calculation-rust)
@@ -118,10 +161,21 @@ start_svc() {
       nohup env -i "${envs[@]}" CALC_BIND_ADDR="127.0.0.1:$CALC_PORT" RUST_LOG="$RUST_LOG_LEVEL" \
         "$CALC_BIN" >>"$log" 2>&1 &
       ;;
-    api-go)
-      [[ -x "$API_BIN" ]] || die "нет $API_BIN — bash scripts/local.sh build"
-      nohup env -i "${envs[@]}" "${GO_ENV[@]}" API_ADDR="127.0.0.1:$API_PORT" DATABASE_URL="$DSN" \
-        CALCULATION_URL="http://127.0.0.1:$CALC_PORT" "$API_BIN" >>"$log" 2>&1 &
+    gateway)
+      go_bin gateway
+      for s in "${MICROSERVICES[@]}"; do
+        n=${s%-service}
+        n=${n^^}
+        gw+=("${n}_SERVICE_URL=http://127.0.0.1:$(svc_port "$s")" "${n}_SERVICE_KEY=${SVC_KEY[$s]}")
+      done
+      nohup env -i "${envs[@]}" "${GO_ENV[@]}" "${GW_ENV[@]}" "${gw[@]}" API_ADDR="127.0.0.1:$API_PORT" \
+        "$GO_BIN_DIR/gateway$EXE" >>"$log" 2>&1 &
+      ;;
+    *-service)
+      go_bin "$svc"
+      nohup env -i "${envs[@]}" "${GO_ENV[@]}" API_ADDR="127.0.0.1:$(svc_port "$svc")" DATABASE_URL="$DSN" \
+        INTERNAL_AUTH_KEY="${SVC_KEY[$svc]}" CALCULATION_URL="http://127.0.0.1:$CALC_PORT" \
+        "$GO_BIN_DIR/$svc$EXE" >>"$log" 2>&1 &
       ;;
     *) die "сервис '$svc'" ;;
   esac
@@ -129,9 +183,12 @@ start_svc() {
   wait_port "$(svc_port "$svc")" || { tail -20 "$log" >&2; die "$svc ($NAME) не стартовал"; }
 }
 
-svc_port() { case "$1" in api-go) echo "$API_PORT" ;; calculation-rust) echo "$CALC_PORT" ;; *) die "сервис '$1'" ;; esac; }
-
 stop_svc() { kill_port "$(svc_port "$1")"; }
+
+stop_go() {
+  local s
+  for s in gateway "${MICROSERVICES[@]}"; do stop_svc "$s"; done
+}
 
 # pause/unpause — аналог docker pause: процесс заморожен, порт открыт, ответа нет (тайм-аут).
 signal_svc() {
@@ -152,7 +209,7 @@ wait_ready() {
   local body
   for _ in $(seq 1 100); do
     body=$(curl -s "http://127.0.0.1:$API_PORT/readyz" || true)
-    [[ "$body" == *'"postgres":"up"'* && "$body" == *'"calculation":"up"'* ]] && return 0
+    [[ "$body" == *'"postgres":"up"'* && "$body" == *'"calculation":"up"'* && "$body" == *'"status":"ready"'* ]] && return 0
     sleep 0.2
   done
   echo "$body" >&2
@@ -182,7 +239,9 @@ cmd=${1:-}
 shift || true
 case "$cmd" in
   build)
-    (cd "$ROOT/services/api-go" && go build -trimpath -o "bin/api$EXE" ./cmd/api)
+    for s in "${GO_SERVICES[@]}"; do
+      (cd "$ROOT/services/api-go" && go build -trimpath -o "bin/$s$EXE" "./cmd/$s")
+    done
     (cd "$ROOT/services/calculation-rust" && cargo build --release --locked)
     ;;
   db-init)
@@ -197,18 +256,17 @@ SQL
     ;;
   up)
     stand "${1:-main}"
-    : >"$RUN/$NAME-api-go.log"
-    : >"$RUN/$NAME-calculation-rust.log"
+    for s in calculation-rust "${GO_SERVICES[@]}"; do : >"$RUN/$NAME-$s.log"; done
     migrate_db
     start_svc calculation-rust
-    start_svc api-go
+    for s in "${GO_SERVICES[@]}"; do start_svc "$s"; done
     wait_ready
     echo "local: стенд $NAME готов — http://127.0.0.1:$API_PORT (логи: tmp/local/$NAME-*.log)"
     ;;
   down)
     for s in $([[ "${1:-main}" == all ]] && echo main test || echo "${1:-main}"); do
-      [[ $s == main ]] && API_PORT=8080 CALC_PORT=8081 || API_PORT=18080 CALC_PORT=18081
-      stop_svc api-go
+      if [[ $s == main ]]; then API_PORT=8080 CALC_PORT=8081 SVC_BASE=8090; else API_PORT=18080 CALC_PORT=18081 SVC_BASE=18090; fi
+      stop_go
       stop_svc calculation-rust
       echo "local: стенд $s остановлен"
     done
@@ -217,20 +275,23 @@ SQL
     stand "${1:?стенд}"
     action=${2:?stop|start|restart}
     shift 2
-    for svc in "$@"; do
-      case "$action" in
-        stop) stop_svc "$svc" ;;
-        start) start_svc "$svc" ;;
-        restart) stop_svc "$svc" && start_svc "$svc" ;;
-        pause | unpause) signal_svc "$action" "$svc" ;;
-        *) die "действие '$action'" ;;
-      esac
-    done
+    mapfile -t svcs < <(expand_svcs "$@")
+    case "$action" in
+      stop) for svc in "${svcs[@]}"; do stop_svc "$svc"; done ;;
+      start) for svc in "${svcs[@]}"; do start_svc "$svc"; done ;;
+      restart)
+        for svc in "${svcs[@]}"; do stop_svc "$svc"; done
+        for svc in "${svcs[@]}"; do start_svc "$svc"; done
+        ;;
+      pause | unpause) for svc in "${svcs[@]}"; do signal_svc "$action" "$svc"; done ;;
+      *) die "действие '$action'" ;;
+    esac
     ;;
   logs)
     stand "${1:?стенд}"
     shift
-    for svc in "$@"; do cat "$RUN/$NAME-$svc.log" 2>/dev/null || true; done
+    mapfile -t svcs < <(expand_svcs "$@")
+    for svc in "${svcs[@]}"; do cat "$RUN/$NAME-$svc.log" 2>/dev/null || true; done
     ;;
   psql)
     stand "${1:?стенд}"
@@ -241,7 +302,7 @@ SQL
     stand test
     db=microinvest_test
     [[ "$db" == *_test ]] || die "отказ: БД '$db' не *_test"
-    stop_svc api-go
+    stop_go
     superuser -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db OWNER test"
     echo "local: БД $db пересоздана (основная БД не затрагивается)"
     ;;
@@ -249,7 +310,7 @@ SQL
     # Аналог make destroy-volumes: удаляет ВСЕ данные основного стенда — только с CONFIRM=yes.
     [[ "${CONFIRM:-}" == yes ]] || die "удалит БД основного стенда со всеми данными. Повторите: CONFIRM=yes bash scripts/local.sh destroy-main"
     stand main
-    stop_svc api-go
+    stop_go
     superuser -v d="$POSTGRES_DB" -v u="$POSTGRES_USER" <<'SQL'
 SELECT format('DROP DATABASE IF EXISTS %I WITH (FORCE)', :'d') \gexec
 SELECT format('CREATE DATABASE %I OWNER %I', :'d', :'u') \gexec
@@ -257,12 +318,12 @@ SQL
     echo "local: БД $POSTGRES_DB пересоздана пустой"
     ;;
   status)
-    for p in 8080 8081 18080 18081; do
+    for p in 8080 8081 8091 8092 8093 8094 18080 18081 18091 18092 18093 18094; do
       printf '%-6s %s\n' "$p" "$([[ -n "$(port_pids $p)" ]] && echo слушает || echo -)"
     done
     ;;
   *)
-    sed -n '2,18p' "$0"
+    sed -n '2,24p' "$0"
     exit 1
     ;;
 esac

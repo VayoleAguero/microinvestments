@@ -1,8 +1,8 @@
 @echo off
 rem MicroInvest Edu - ekonomnyj zapusk na Windows (~1.5 GB pod Android). Tolko cmd, Git Bash ne nuzhen.
-rem   run-lite.cmd           - stend (Go API + Rust) + sborka APK + malenkij emulyator + prilozhenie
+rem   run-lite.cmd           - stend (shlyuz + 4 mikroservisa Go + Rust) + sborka APK + malenkij emulyator + prilozhenie
 rem   run-lite.cmd backend   - tolko stend: http://127.0.0.1:8080
-rem   run-lite.cmd stop      - ostanovit Go API, Rust i emulyator (dannye v PostgreSQL sohranyayutsya)
+rem   run-lite.cmd stop      - ostanovit Go-servisy, Rust i emulyator (dannye v PostgreSQL sohranyayutsya)
 rem
 rem Ekonomiya pamyati: APK sobiraetsya DO zapuska emulyatora, potom Gradle ostanavlivaetsya;
 rem emulyator microinvest_lite - 480x800, 1.5 GB RAM (sozdaetsya sam iz uzhe skachannogo obraza android-35).
@@ -27,7 +27,9 @@ if not defined PG_BIN set "PG_BIN=%ProgramFiles%\PostgreSQL\16\bin"
 set "PSQL=%PG_BIN%\psql.exe"
 set "MIGRATE=%USERPROFILE%\go\bin\migrate.exe"
 if not exist "%MIGRATE%" for /f "delims=" %%M in ('where migrate.exe 2^>nul') do set "MIGRATE=%%M"
-set "API_BIN=%ROOT%\services\api-go\bin\api.exe"
+rem Go-chast (E9): shlyuz gateway (8080) i 4 mikroservisa (8091-8094), sm. scripts/local.sh.
+set "GO_BIN=%ROOT%\services\api-go\bin"
+set "GO_SERVICES=auth-service portfolio-service projection-service learning-service gateway"
 set "CALC_BIN=%ROOT%\services\calculation-rust\target\release\calculation-rust.exe"
 rem Emulyator vidit loopback PK kak 10.0.2.2; stend slushaet tolko 127.0.0.1.
 set "API_FOR_DEVICE=http://10.0.2.2:8080"
@@ -68,13 +70,15 @@ if not exist "%MIGRATE%" (
   echo run-lite: net migrate: go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
   exit /b 1
 )
-call :kill_port 8080
-call :kill_port 8081
+call :kill_all
 
-echo == Sborka Go API i Rust (log: tmp\run\build.log)
+echo == Sborka Go-servisov i Rust (log: tmp\run\build.log)
+type nul >"%LOG%\build.log"
 pushd "%ROOT%\services\api-go"
-go build -trimpath -o bin\api.exe ./cmd/api >"%LOG%\build.log" 2>&1
-set "RC=%ERRORLEVEL%"
+set "RC=0"
+for %%S in (%GO_SERVICES%) do (
+  go build -trimpath -o bin\%%S.exe ./cmd/%%S >>"%LOG%\build.log" 2>&1 || set "RC=1"
+)
 popd
 if not "%RC%"=="0" goto :build_failed
 pushd "%ROOT%\services\calculation-rust"
@@ -107,8 +111,23 @@ for %%F in ("%ROOT%\db\seeds\*.sql") do (
 )
 "%PSQL%" -v ON_ERROR_STOP=1 -q -f "%ROOT%\db\scripts\assert_seed.sql" -d "%DSN%" || exit /b 1
 
-echo == Zapusk Go API (log: tmp\local\main-api-go*.log)
-call :spawn "%API_BIN%" "%SVCLOG%\main-api-go" || exit /b 1
+if not defined AUTH_SERVICE_KEY (
+  echo run-lite: v .env net AUTH_SERVICE_KEY i drugih klyuchej E9 - sm. .env.example
+  exit /b 1
+)
+echo == Zapusk mikroservisov Go (logi: tmp\local\main-*-service*.log)
+call :spawn_svc auth-service 8091 "%AUTH_SERVICE_KEY%" || exit /b 1
+call :spawn_svc portfolio-service 8092 "%PORTFOLIO_SERVICE_KEY%" || exit /b 1
+call :spawn_svc projection-service 8093 "%PROJECTION_SERVICE_KEY%" || exit /b 1
+call :spawn_svc learning-service 8094 "%LEARNING_SERVICE_KEY%" || exit /b 1
+
+echo == Zapusk shlyuza gateway (log: tmp\local\main-gateway*.log)
+set "API_ADDR=127.0.0.1:8080"
+set "AUTH_SERVICE_URL=http://127.0.0.1:8091"
+set "PORTFOLIO_SERVICE_URL=http://127.0.0.1:8092"
+set "PROJECTION_SERVICE_URL=http://127.0.0.1:8093"
+set "LEARNING_SERVICE_URL=http://127.0.0.1:8094"
+call :spawn "%GO_BIN%\gateway.exe" "%SVCLOG%\main-gateway" || exit /b 1
 endlocal
 
 set /a WAITED=0
@@ -148,26 +167,61 @@ powershell -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath $env
 )
 exit /b 0
 
+rem Mikroservis Go: %1 - imya, %2 - port, %3 - klyuch podpisi shlyuza (INTERNAL_AUTH_KEY).
+:spawn_svc
+setlocal
+set "API_ADDR=127.0.0.1:%~2"
+set "INTERNAL_AUTH_KEY=%~3"
+call :spawn "%GO_BIN%\%~1.exe" "%SVCLOG%\main-%~1"
+set "RC=%ERRORLEVEL%"
+endlocal & exit /b %RC%
+
+:kill_all
+for %%P in (8080 8081 8091 8092 8093 8094) do call :kill_port %%P
+exit /b 0
+
 :kill_port
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /r /c:"127.0.0.1:%1 .*LISTENING"') do taskkill /F /PID %%P >nul 2>&1
 exit /b 0
 
 rem ---------------------------------------------------------------- Android
 :apk
+set "APK_RETRY="
+:apk_build
 echo == Sborka APK do zapuska emulyatora (log: tmp\run\apk.log, neskolko minut)
 pushd "%ROOT%\mobile"
 call flutter pub get >"%LOG%\apk.log" 2>&1
 call flutter build apk --debug "--dart-define=API_BASE_URL=%API_FOR_DEVICE%" >>"%LOG%\apk.log" 2>&1
 set "RC=%ERRORLEVEL%"
-echo == Ostanovka Gradle i Kotlin daemon - pamyat pod emulyator
-pushd android
-call gradlew.bat --stop >nul 2>&1
 popd
-popd
+call :gradle_stop
+rem Prervannaya ranee sborka (nehvatka pamyati) portit kesh Gradle: "immutable workspace ... modified".
+rem Udalyaem povrezhdennye zapisi kesha i sobiraem odin raz zanovo.
+if not "%RC%"=="0" if not defined APK_RETRY findstr /c:"immutable workspace" "%LOG%\apk.log" >nul && (
+  set "APK_RETRY=1"
+  call :gradle_heal
+  goto :apk_build
+)
 if not "%RC%"=="0" (
   powershell -NoProfile -Command "Get-Content -Tail 30 (Join-Path $env:LOG 'apk.log')"
   echo run-lite: sborka APK ne udalas - polnyj log tmp\run\apk.log
   exit /b 1
+)
+exit /b 0
+
+:gradle_stop
+echo == Ostanovka Gradle i Kotlin daemon - pamyat pod emulyator
+pushd "%ROOT%\mobile\android"
+call gradlew.bat --stop >nul 2>&1
+popd
+exit /b 0
+
+rem Tolko papki vida ~\.gradle\caches\*\transforms\<hash> iz loga; \\?\ - dlya putej dlinnee 260 simvolov.
+:gradle_heal
+echo == Kesh Gradle povrezhden - udalyaem povrezhdennye zapisi i sobiraem zanovo
+for /f "usebackq delims=" %%W in (`powershell -NoProfile -Command "Select-String -Path (Join-Path $env:LOG 'apk.log') -Pattern 'immutable workspace ''([^'']+)''' | ForEach-Object { Split-Path $_.Matches[0].Groups[1].Value } | Where-Object { $_ -like '*\.gradle\caches\*\transforms\*' } | Sort-Object -Unique"`) do (
+  echo    %%W
+  rd /s /q "\\?\%%W" 2>nul
 )
 exit /b 0
 
@@ -200,9 +254,8 @@ if not defined DEVICE (
 echo == Ozhidanie zagruzki Android (pervyj raz 2-3 minuty)
 set /a WAITED=0
 :wait_boot
-set "BOOT="
-for /f %%B in ('call "%ADB%" shell getprop sys.boot_completed 2^>nul') do set "BOOT=%%B"
-if defined BOOT if "%BOOT:~0,1%"=="1" goto :booted
+rem Vyvod adb soderzhit \r - proveryaem cherez findstr, a ne cherez peremennuyu.
+"%ADB%" shell getprop sys.boot_completed 2>nul | findstr /b "1" >nul && goto :booted
 set /a WAITED+=1
 if %WAITED% geq 120 (
   echo run-lite: emulyator ne zagruzilsya za 4 minuty
@@ -216,9 +269,7 @@ echo ustrojstvo: %DEVICE%
 exit /b 0
 
 :find_emulator
-for /f "tokens=1,2" %%A in ('call "%ADB%" devices') do (
-  if "%%B"=="device" echo %%A| findstr /b "emulator-" >nul && set "DEVICE=%%A"
-)
+for /f "tokens=1" %%A in ('call "%ADB%" devices ^| findstr /r /c:"^emulator-[0-9]*.device"') do set "DEVICE=%%A"
 exit /b 0
 
 :app
@@ -230,9 +281,8 @@ exit /b 0
 
 rem ---------------------------------------------------------------- stop
 :stop
-call :kill_port 8080
-call :kill_port 8081
-echo run-lite: Go API i Rust ostanovleny
+call :kill_all
+echo run-lite: Go-servisy i Rust ostanovleny
 if exist "%ADB%" "%ADB%" emu kill >nul 2>&1 && echo run-lite: emulyator ostanovlen
 goto :end
 

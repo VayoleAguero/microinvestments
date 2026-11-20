@@ -139,8 +139,13 @@ func TestNFR05_RustNotPublished(t *testing.T) {
 	if p := cfg.Services["postgres"].Ports; len(p) != 0 {
 		t.Errorf("compose.yaml: postgres публикует порты %v", p)
 	}
-	if p := cfg.Services["api-go"].Ports; len(p) != 1 {
-		t.Errorf("compose.yaml: api-go должен публиковать ровно один порт, получено %v", p)
+	for name, svc := range cfg.Services {
+		switch {
+		case name == "gateway" && len(svc.Ports) != 1:
+			t.Errorf("compose.yaml: gateway должен публиковать ровно один порт, получено %v", svc.Ports)
+		case name != "gateway" && len(svc.Ports) != 0:
+			t.Errorf("compose.yaml: %s публикует порты %v (наружу — только gateway)", name, svc.Ports)
+		}
 	}
 }
 
@@ -191,7 +196,7 @@ func TestE6_CircuitBreaker(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if logs := compose(t, "logs", "--no-color", "api-go"); !strings.Contains(logs, "calculation_circuit") {
-		t.Error("в логах Go нет перехода calculation_circuit")
+	if logs := compose(t, "logs", "--no-color", "projection-service"); !strings.Contains(logs, "calculation_circuit") {
+		t.Error("в логах projection-service нет перехода calculation_circuit")
 	}
 }

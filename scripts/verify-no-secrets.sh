@@ -64,8 +64,8 @@ check_pattern "AWS/GitHub-токен"               '(AKIA[0-9A-Z]{16}|gh[pousr]
 
 # 3. Логи запущенных стендов (если есть).
 for p in microinvest microinvest-test; do
-  if docker compose -p "$p" ps -q api-go >/dev/null 2>&1 && [[ -n "$(docker compose -p "$p" ps -q api-go 2>/dev/null)" ]]; then
-    logs=$(docker compose -p "$p" logs --no-color api-go calculation-rust 2>/dev/null)
+  if docker compose -p "$p" ps -q gateway >/dev/null 2>&1 && [[ -n "$(docker compose -p "$p" ps -q gateway 2>/dev/null)" ]]; then
+    logs=$(docker compose -p "$p" logs --no-color gateway auth-service portfolio-service projection-service learning-service calculation-rust 2>/dev/null)
     if grep -qE 'eyJ[A-Za-z0-9_-]{10,}\.' <<<"$logs"; then report "JWT в логах проекта $p"; fi
     if grep -qF '$argon2id$' <<<"$logs"; then report "хеш Argon2id в логах проекта $p"; fi
     if grep -qiE 'authorization["=: ]+bearer' <<<"$logs"; then report "заголовок Authorization в логах $p"; fi
@@ -75,7 +75,7 @@ for p in microinvest microinvest-test; do
 done
 
 # 3б. Логи локальных стендов без Docker (scripts/local.sh).
-for f in tmp/local/*-api-go.log tmp/local/*-calculation-rust.log; do
+for f in tmp/local/*-gateway.log tmp/local/*-*-service.log tmp/local/*-calculation-rust.log; do
   [[ -s "$f" ]] || continue
   if grep -qE 'eyJ[A-Za-z0-9_-]{10,}\.' "$f"; then report "JWT в $f"; fi
   if grep -qF '$argon2id$' "$f"; then report "хеш Argon2id в $f"; fi

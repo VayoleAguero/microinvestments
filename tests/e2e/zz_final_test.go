@@ -11,14 +11,14 @@ import (
 	"testing"
 )
 
-// Сценарий 18: перезапуск api-go — данные пользователя на месте, токен действует.
+// Сценарий 18: перезапуск всех Go-сервисов (E9: шлюз и микросервисы) — данные пользователя на месте, токен действует.
 func TestFR03_PersistenceAfterRestart(t *testing.T) {
 	u := register(t)
 	g := u.createGoal(t, "Переживёт перезапуск")
 	expect(t, u.contribute(t, "1500.00", newKey()), 201, "взнос")
 	expect(t, u.do(t, "POST", "/api/v1/learning/modules/"+module1+"/attempts", answers(module1), newKey()), 201, "урок")
 
-	compose(t, "restart", "api-go")
+	compose(t, append([]string{"restart"}, goServices...)...)
 	waitReady(t, "up")
 
 	r := u.do(t, "GET", "/api/v1/goals/"+g["id"].(string), nil, "")
@@ -40,7 +40,7 @@ func TestFR03_PersistenceAfterRestart(t *testing.T) {
 
 // Сценарий 17: в логах Go и Rust нет паролей тестов, JWT, хешей Argon2id и заголовков авторизации.
 func TestNFR01_NoSecretsInLogs(t *testing.T) {
-	logs := compose(t, "logs", "--no-color", "api-go", "calculation-rust")
+	logs := compose(t, append(append([]string{"logs", "--no-color"}, goServices...), "calculation-rust")...)
 	if len(logs) < 100 {
 		t.Fatalf("логи подозрительно пустые (%d байт)", len(logs))
 	}
@@ -60,6 +60,10 @@ func TestNFR01_NoSecretsInLogs(t *testing.T) {
 		"Authorization":   regexp.MustCompile(`(?i)authorization["=: ]+bearer`),
 		"тестовый секрет": regexp.MustCompile(regexp.QuoteMeta(jwtSecret)),
 		"пароль БД":       regexp.MustCompile(`test_only_pw`),
+		// E9: пароли ролей сервисов и ключи подписи шлюза.
+		"пароль роли сервиса": regexp.MustCompile(`test_only_[a-z]+_pw`),
+		"ключ подписи":        regexp.MustCompile(`test_only_[a-z]+_service_key`),
+		"подпись шлюза":       regexp.MustCompile(`(?i)x-internal-signature`),
 	} {
 		if loc := re.FindStringIndex(logs); loc != nil {
 			t.Errorf("в логах найдено: %s", name)

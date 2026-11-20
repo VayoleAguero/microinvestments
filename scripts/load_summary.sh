@@ -38,7 +38,7 @@ row() { # row <файл json> <ключ сценария k6> <stats.csv> — к�
        ($d.med | . * 10 | round / 10 | tostring), ($d["p(95)"] | . * 10 | round / 10 | tostring),
        ($d["p(99)"] | . * 10 | round / 10 | tostring), ($d.max | . * 10 | round / 10 | tostring)]
     | join(" | ")' "$f" | tr -d '\n'
-  read -r gc gm <<<"$(cpu_mem "$3" api-go)"
+  read -r gc gm <<<"$(cpu_mem "$3" gateway)"
   read -r rc rm <<<"$(cpu_mem "$3" calculation-rust)"
   read -r pc pm <<<"$(cpu_mem "$3" postgres)"
   echo " | $gc / $rc / $pc | $gm / $rm / $pm |"

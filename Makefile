@@ -23,7 +23,10 @@ NODE_IMAGE   := node:22.12.0-alpine
 	lint lint-contracts test-contract ci-local load-test test test-go test-rust test-flutter test-integration test-e2e test-e2e-docker smoke smoke-up acceptance \
 	verify-no-secrets reset-test-db test-stand
 
-# Production-like стенд: наружу опубликован только api-go:8080 (compose.yaml).
+# Go-часть (E9): шлюз и 4 микросервиса.
+GO_SERVICES := gateway auth-service portfolio-service projection-service learning-service
+
+# Production-like стенд: наружу опубликован только gateway:8080 (compose.yaml).
 up:
 	docker compose up --build -d --wait
 
@@ -39,7 +42,7 @@ ps:
 	docker compose ps
 
 logs:
-	docker compose logs --no-color --tail=200 api-go calculation-rust
+	docker compose logs --no-color --tail=200 $(GO_SERVICES) calculation-rust
 
 # Удаление тома с данными — только явно: make destroy-volumes CONFIRM=yes
 destroy-volumes:
@@ -75,9 +78,9 @@ test-rust:
 test-flutter:
 	cd mobile && flutter test
 
-# Одноразовый стенд: postgres на tmpfs + миграции + Rust + Go API (127.0.0.1:18080).
+# Одноразовый стенд: postgres на tmpfs + миграции и роли + Rust + шлюз и микросервисы (127.0.0.1:18080).
 test-stand:
-	$(COMPOSE_TEST) up -d --build --wait postgres calculation-rust api-go
+	$(COMPOSE_TEST) up -d --build --wait postgres calculation-rust $(GO_SERVICES)
 
 test-integration: test-stand
 	$(GO_RUN) -w /repo/services/api-go $(GO_IMAGE) go test -tags=integration -race -count=1 ./...
@@ -92,10 +95,10 @@ test-e2e: test-stand
 # блокируется запуск *.test.exe / link.exe (Windows Smart App Control).
 test-e2e-docker: test-stand
 	docker build -q -t microinvest-e2e-runner tests/e2e/runner >/dev/null
-	MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_default \
+	MSYS_NO_PATHCONV=1 docker run --rm --network microinvest-test_edge \
 		-v /var/run/docker.sock:/var/run/docker.sock -v "$(CURDIR):/repo" \
 		-v microinvest-gomod:/go/pkg/mod -v microinvest-gocache:/root/.cache/go-build \
-		-e E2E_BASE_URL=http://api-go:8080 -e COMPOSE_PROJECT=microinvest-test \
+		-e E2E_BASE_URL=http://gateway:8080 -e COMPOSE_PROJECT=microinvest-test \
 		-w /repo/tests/e2e microinvest-e2e-runner go test -tags=e2e -count=1 -v ./...
 
 # smoke: по умолчанию тестовый стенд (make test-stand); основной стенд после make up — make smoke-up.

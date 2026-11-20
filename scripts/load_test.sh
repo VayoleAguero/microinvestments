@@ -4,7 +4,7 @@
 # Стенд — compose.test.yaml (проект microinvest-test): те же образы, что compose.yaml,
 # БД на tmpfs. Выделенный пользователь load+<ts>@example.org остаётся только
 # в этой одноразовой БД и исчезает при `make reset-test-db` / `down`.
-# k6 работает в контейнере в сети стенда (http://api-go:8080), клиент нагрузки —
+# k6 работает в контейнере в сети стенда (http://gateway:8080; E9: лимит шлюза на IP выключите — GATEWAY_RATE_LIMIT_PER_SEC=0 make test-stand), клиент нагрузки —
 # на той же машине: его CPU конкурирует с сервисами — указано в README замеров.
 # Результаты: docs/performance/raw/<сценарий>_<прогон>.{json,csv.gz} и stats_*.csv.
 set -euo pipefail
@@ -21,7 +21,7 @@ RUNS=${RUNS:-3}
 PAUSE=${PAUSE:-10}
 WARMUP=${WARMUP:-60s}
 OUT=${LOAD_OUT:-docs/performance/raw}
-INNER_BASE=http://api-go:8080
+INNER_BASE=http://gateway:8080
 
 restore_rust() { "${COMPOSE[@]}" start calculation-rust >/dev/null 2>&1 || true; }
 STATS_PID=""
@@ -56,7 +56,7 @@ stats_start() { # stats_start <файл>: docker stats раз в 2 с
   echo "ts,name,cpu_percent,mem_usage" >"$1"
   ( while true; do
       docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' \
-        "$PROJECT-api-go-1" "$PROJECT-calculation-rust-1" "$PROJECT-postgres-1" 2>/dev/null |
+        "$PROJECT-gateway-1" "$PROJECT-auth-service-1" "$PROJECT-portfolio-service-1" "$PROJECT-projection-service-1" "$PROJECT-learning-service-1" "$PROJECT-calculation-rust-1" "$PROJECT-postgres-1" 2>/dev/null |
         sed "s/^/$(date +%s),/" >>"$1"
       sleep 2
     done ) &
@@ -69,7 +69,7 @@ k6() { # k6 <сценарий> <имя результата> [длительно
   if [[ -n "$name" ]]; then
     args=(--summary-export "/out/$name.json" --out "csv=/out/$name.csv.gz")
   fi
-  MSYS_NO_PATHCONV=1 docker run --rm --network "${PROJECT}_default" -v "$PWD/$OUT:/out" -v "$PWD/scripts/load:/scripts:ro" \
+  MSYS_NO_PATHCONV=1 docker run --rm --network "${PROJECT}_edge" -v "$PWD/$OUT:/out" -v "$PWD/scripts/load:/scripts:ro" \
     -e SCENARIO="$1" -e BASE="$INNER_BASE" -e TOKEN="$TOKEN" -e PORTFOLIO="$PORTFOLIO" \
     -e VUS="$VUS" -e DURATION="$duration" \
     "$K6_IMAGE" run --quiet --no-color "${args[@]}" /scripts/scenarios.js
@@ -117,7 +117,7 @@ check "после сценария D calculation снова up" '.components.cal
   echo "commit=$(git rev-parse --short HEAD)"
   echo "k6_image=$K6_IMAGE vus=$VUS duration=$DURATION runs=$RUNS pause=${PAUSE}s warmup=$WARMUP"
   echo "docker=$(docker version --format '{{.Server.Version}}')"
-  echo "images=$(docker inspect --format '{{.Config.Image}}' "$PROJECT-postgres-1") $(docker image inspect --format '{{.Id}}' "$PROJECT-api-go" | cut -c1-19) $(docker image inspect --format '{{.Id}}' "$PROJECT-calculation-rust" | cut -c1-19)"
+  echo "images=$(docker inspect --format '{{.Config.Image}}' "$PROJECT-postgres-1") $(docker image inspect --format '{{.Id}}' "$PROJECT-gateway" | cut -c1-19) $(docker image inspect --format '{{.Id}}' "$PROJECT-calculation-rust" | cut -c1-19)"
 } >"$OUT/environment.txt"
 
 echo; echo "LOAD TEST OK: результаты в $OUT"

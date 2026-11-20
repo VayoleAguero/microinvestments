@@ -28,7 +28,7 @@ git tag -n1 >"$OUT/git-tags.txt"
 if docker compose -p "$PROJECT" ps -q >/dev/null 2>&1 && [[ -n "$(docker compose -p "$PROJECT" ps -q 2>/dev/null)" ]]; then
   docker compose -p "$PROJECT" ps --format json >"$OUT/compose-ps.json"
   # Только сервисы приложения; логи Go и Rust не содержат токенов и паролей (§12, TestNFR01_NoSecretsInLogs).
-  docker compose -p "$PROJECT" logs --no-color --since 1h api-go calculation-rust >"$OUT/compose-logs.txt" 2>&1 || true
+  docker compose -p "$PROJECT" logs --no-color --since 1h gateway auth-service portfolio-service projection-service learning-service calculation-rust >"$OUT/compose-logs.txt" 2>&1 || true
 else
   echo "стенд $PROJECT не запущен — compose-ps и логи НЕ СОБИРАЛИСЬ" | tee "$OUT/compose-ps.txt"
 fi
