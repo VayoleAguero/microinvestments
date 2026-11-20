@@ -67,7 +67,7 @@ func routerOperations(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`(?m)^\s*(?:public|private)\("([A-Z]+ /[^"]*)"`)
+	re := regexp.MustCompile(`(?m)^\s*(?:probe|public|private)\("([A-Z]+ /[^"]*)"`)
 	var ops []string
 	for _, m := range re.FindAllStringSubmatch(string(src), -1) {
 		ops = append(ops, m[1])

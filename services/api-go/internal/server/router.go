@@ -33,22 +33,34 @@ type Deps struct {
 	Achievements *achievements.Handler
 	Ideas        *ideas.Handler
 	Purchase     *ideas.PurchaseHandler
+
+	// Internal — проверка подписи шлюза (svcauth, E9) для всех маршрутов, кроме /healthz и
+	// /readyz. Nil — без проверки (тесты в одном процессе).
+	Internal httpx.Middleware
 }
 
-// NewHandler возвращает корневой обработчик: RequestID → Recover → Logging → SecurityHeaders → mux.
+// NewHandler возвращает корневой обработчик сервиса: RequestID → Recover → Logging → SecurityHeaders → mux.
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
-	public := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, httpx.RoutePattern(h)) }
+	wrap := func(h http.Handler) http.Handler {
+		if d.Internal != nil {
+			return d.Internal(h)
+		}
+		return h
+	}
+	probe := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, httpx.RoutePattern(h)) }
+	public := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, httpx.RoutePattern(wrap(h))) }
 	var private func(pattern string, h http.HandlerFunc)
 	if d.Tokens != nil {
 		requireAuth := auth.RequireAuth(d.Tokens)
 		private = func(pattern string, h http.HandlerFunc) {
-			mux.Handle(pattern, httpx.RoutePattern(requireAuth(h)))
+			mux.Handle(pattern, httpx.RoutePattern(wrap(requireAuth(h))))
 		}
 	}
 
-	public("GET /healthz", d.Health.Healthz)
-	public("GET /readyz", d.Health.Readyz)
+	// Пробы здоровья не подписываются: их вызывают healthcheck контейнера и шлюз (/readyz).
+	probe("GET /healthz", d.Health.Healthz)
+	probe("GET /readyz", d.Health.Readyz)
 
 	if d.Auth != nil {
 		public("POST /api/v1/auth/register", d.Auth.Register)

@@ -17,6 +17,7 @@ import (
 	"microinvest/api/internal/portfolios"
 	"microinvest/api/internal/projections"
 	"microinvest/api/internal/repository"
+	"microinvest/api/internal/svcauth"
 	"microinvest/api/internal/transactions"
 	"microinvest/api/internal/users"
 )
@@ -24,51 +25,70 @@ import (
 // OpenDB открывает пул PostgreSQL.
 func OpenDB(ctx context.Context, dsn string) (*sql.DB, error) { return repository.Open(ctx, dsn) }
 
-// Build создаёт все зависимости API из конфигурации. Фоновые горутины (очистка лимитеров)
-// живут до отмены ctx. Используется и main, и testutil — одна схема сборки.
+// Build создаёт обработчики сервиса cfg.Service (E9). Каждый микросервис получает только свои
+// маршруты и зависимости: auth — регистрация, вход, профиль; portfolio — цели, портфели, взносы,
+// «Куда вложить» (единственный, кто ходит в MOEX); projection — прогнозы (единственный, кто ходит
+// в Rust); learning — курсы, попытки, достижения. config.ServiceAll собирает всё в одном
+// процессе — так работают integration-тесты (testutil), в развёртывании не используется.
+// Фоновые горутины (очистка лимитеров) живут до отмены ctx.
 func Build(ctx context.Context, cfg config.Config, db *sql.DB) (Deps, error) {
-	hasher, err := auth.NewHasher(cfg.Argon2)
-	if err != nil {
-		return Deps{}, err
+	svc := cfg.Service
+	if svc == "" {
+		svc = config.ServiceAll
 	}
-	tokens := auth.NewTokenIssuer(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL)
+	has := func(name string) bool { return svc == config.ServiceAll || svc == name }
 
-	perKey := auth.NewRateLimiter(cfg.AuthRatePerMin, time.Minute)
-	perIP := auth.NewRateLimiter(cfg.AuthRatePerMin*10, time.Minute)
-	go perKey.RunCleanup(ctx, time.Minute)
-	go perIP.RunCleanup(ctx, time.Minute)
-
-	userRepo := repository.NewUsers(db)
+	d := Deps{
+		Tokens: auth.NewTokenIssuer(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTAudience, cfg.JWTTTL),
+		Health: &health.Handler{DB: db},
+	}
+	if len(cfg.InternalKey) > 0 {
+		d.Internal = svcauth.Middleware(cfg.InternalKey, nil)
+	}
 	goalRepo := goals.NewRepository(db)
-	learningRepo := learning.NewRepository(db)
-	awarder := achievements.NewService(db)
-	// Расчётный сервис используется только маршрутом прогнозов (§8.4); вызовы идут через
-	// circuit breaker (E6), проверка здоровья для /readyz — напрямую.
-	market, err := ideas.LoadMarket()
-	if err != nil {
-		return Deps{}, err
-	}
-	// Биржевые данные (E8) нужны только подбору покупок; их отказ даёт 503 лишь этому маршруту.
-	var marketSource ideas.MarketSource
-	if cfg.MarketDataURL != config.MarketDataOff {
-		marketSource = marketdata.NewClient(cfg.MarketDataURL, market.FundTickers())
-	}
-	portfolioRepo := portfolios.NewRepository(db)
-	calc := calculation.NewClient(cfg.CalculationURL)
-	return Deps{
-		// Готовность определяет только PostgreSQL; расчётный сервис показывается информационно.
-		Health: &health.Handler{DB: db, Calculation: calc.Healthy},
-		Tokens: tokens,
-		Auth:   auth.NewHandler(auth.NewService(userRepo, hasher, tokens, perKey, perIP)),
-		Users:  users.NewHandler(userRepo),
-		Goals:  goals.NewHandler(goals.NewService(goalRepo)),
 
-		Portfolios:   portfolios.NewHandler(portfolioRepo),
-		Transactions: transactions.NewHandler(transactions.NewService(transactions.NewRepository(db))),
-		Projections:  projections.NewHandler(projections.NewService(calculation.NewBreaker(calc), goalRepo)),
-		Learning:     learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, cfg.PassPercent)),
-		Achievements: achievements.NewHandler(awarder),
-		Ideas:        ideas.NewHandler(market, goalRepo),
-		Purchase:     ideas.NewPurchaseHandler(market, marketSource, goalRepo, portfolioRepo),
-	}, nil
+	if has(config.ServiceAuth) {
+		hasher, err := auth.NewHasher(cfg.Argon2)
+		if err != nil {
+			return Deps{}, err
+		}
+		perKey := auth.NewRateLimiter(cfg.AuthRatePerMin, time.Minute)
+		perIP := auth.NewRateLimiter(cfg.AuthRatePerMin*10, time.Minute)
+		go perKey.RunCleanup(ctx, time.Minute)
+		go perIP.RunCleanup(ctx, time.Minute)
+		userRepo := repository.NewUsers(db)
+		d.Auth = auth.NewHandler(auth.NewService(userRepo, hasher, d.Tokens, perKey, perIP))
+		d.Users = users.NewHandler(userRepo)
+	}
+	if has(config.ServicePortfolio) {
+		market, err := ideas.LoadMarket()
+		if err != nil {
+			return Deps{}, err
+		}
+		// Биржевые данные (E8) нужны только подбору покупок; их отказ даёт 503 лишь этому маршруту.
+		var marketSource ideas.MarketSource
+		if cfg.MarketDataURL != config.MarketDataOff {
+			marketSource = marketdata.NewClient(cfg.MarketDataURL, market.FundTickers())
+		}
+		portfolioRepo := portfolios.NewRepository(db)
+		d.Goals = goals.NewHandler(goals.NewService(goalRepo))
+		d.Portfolios = portfolios.NewHandler(portfolioRepo)
+		d.Transactions = transactions.NewHandler(transactions.NewService(transactions.NewRepository(db)))
+		d.Ideas = ideas.NewHandler(market, goalRepo)
+		d.Purchase = ideas.NewPurchaseHandler(market, marketSource, goalRepo, portfolioRepo)
+	}
+	if has(config.ServiceProjection) {
+		// Расчётный сервис используется только маршрутом прогнозов (§8.4); вызовы идут через
+		// circuit breaker (E6), проверка здоровья для /readyz — напрямую и только информационно.
+		calc := calculation.NewClient(cfg.CalculationURL)
+		d.Health.Calculation = calc.Healthy
+		d.Projections = projections.NewHandler(projections.NewService(calculation.NewBreaker(calc), goalRepo))
+	}
+	if has(config.ServiceLearning) {
+		learningRepo := learning.NewRepository(db)
+		awarder := achievements.NewService(db)
+		d.Learning = learning.NewHandler(learningRepo, learning.NewService(learningRepo, awarder, cfg.PassPercent))
+		d.Achievements = achievements.NewHandler(awarder)
+	}
+	return d, nil
 }

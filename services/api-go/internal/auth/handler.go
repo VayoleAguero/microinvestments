@@ -86,9 +86,14 @@ func writeAuth(w http.ResponseWriter, status int, res Result) {
 	})
 }
 
-// ClientIP — адрес из r.RemoteAddr. X-Forwarded-For намеренно не используется: доверенного
-// прокси перед API нет, заголовок подделывается клиентом (см. docs/SECURITY.md).
+// ClientIP — адрес клиента для лимитера входов.
+// За шлюзом (E9) r.RemoteAddr — адрес шлюза, поэтому берётся адрес из контекста: его кладёт
+// svcauth.Middleware только после проверки HMAC-подписи шлюза. X-Forwarded-For не читается:
+// заголовок подделывается клиентом (см. docs/SECURITY.md). Без шлюза (тесты) — r.RemoteAddr.
 func ClientIP(r *http.Request) string {
+	if ip := httpx.ClientIP(r.Context()); ip != "" {
+		return ip
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

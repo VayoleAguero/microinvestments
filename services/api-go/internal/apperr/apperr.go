@@ -26,6 +26,7 @@ const (
 	KindBadGateway
 	KindModuleLocked
 	KindMarketUnavailable
+	KindServiceUnavailable
 )
 
 // Error — прикладная ошибка с безопасным для клиента сообщением.
@@ -126,4 +127,17 @@ func MarketUnavailable(cause error) *Error {
 // ModuleLocked — учебный модуль заблокирован: предыдущий урок курса ещё не пройден.
 func ModuleLocked() *Error {
 	return &Error{Kind: KindModuleLocked, Message: "Сначала пройдите предыдущий урок"}
+}
+
+// ServiceUnavailable — внутренний микросервис не ответил шлюзу (E9): касается только его маршрутов.
+func ServiceUnavailable(cause error) *Error {
+	return &Error{Kind: KindServiceUnavailable, Message: "Сервис временно недоступен, попробуйте позже", Cause: cause}
+}
+
+// Forbidden — запрос отклонён политикой доступа (например, обход шлюза, E9).
+func Forbidden(msg string) *Error {
+	if msg == "" {
+		msg = "Доступ запрещён"
+	}
+	return &Error{Kind: KindForbidden, Message: msg}
 }

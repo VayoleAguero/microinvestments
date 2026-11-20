@@ -13,6 +13,7 @@ const (
 	requestIDKey ctxKey = iota
 	userIDKey
 	logInfoKey
+	clientIPKey
 )
 
 // logInfo — изменяемые поля строки access-лога. Внутренние обработчики создают новые
@@ -56,4 +57,16 @@ func WithUserID(ctx context.Context, id uuid.UUID) context.Context {
 func UserID(ctx context.Context) (uuid.UUID, bool) {
 	v, ok := ctx.Value(userIDKey).(uuid.UUID)
 	return v, ok && v != uuid.Nil
+}
+
+// WithClientIP кладёт адрес клиента, переданный шлюзом в подписанном заголовке (E9).
+// Вызывается только после проверки подписи (svcauth), поэтому значению можно доверять.
+func WithClientIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, clientIPKey, ip)
+}
+
+// ClientIP возвращает адрес клиента, подтверждённый шлюзом, или пустую строку.
+func ClientIP(ctx context.Context) string {
+	v, _ := ctx.Value(clientIPKey).(string)
+	return v
 }

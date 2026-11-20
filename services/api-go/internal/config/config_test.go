@@ -69,3 +69,64 @@ func TestErrorDoesNotLeakSecret(t *testing.T) {
 		t.Fatalf("error must not contain secret: %v", err)
 	}
 }
+
+// E9: каждый процесс получает только свои переменные; лишние не требуются, нужные — обязательны.
+func TestLoadServiceRequirements(t *testing.T) {
+	key := func(c string) string { return strings.Repeat(c, 32) }
+	base := func() map[string]string {
+		return map[string]string{
+			"JWT_SECRET": key("s"), "JWT_ISSUER": "microinvest-edu", "JWT_AUDIENCE": "microinvest-mobile",
+		}
+	}
+	gw := base()
+	for i, n := range []string{"AUTH", "PORTFOLIO", "PROJECTION", "LEARNING"} {
+		gw[n+"_SERVICE_URL"] = "http://" + strings.ToLower(n) + "-service:8080/"
+		gw[n+"_SERVICE_KEY"] = key(string(rune('a' + i)))
+	}
+	c, err := LoadService(ServiceGateway, env(gw))
+	if err != nil {
+		t.Fatalf("gateway без DATABASE_URL должен загружаться: %v", err)
+	}
+	if len(c.Upstreams) != 4 || c.Upstreams[0].URL != "http://auth-service:8080" || c.DatabaseURL != "" ||
+		c.GatewayRatePerSec != 20 || c.GatewayBurst != 40 {
+		t.Fatalf("gateway: %+v", c)
+	}
+	dup := map[string]string{}
+	for k, v := range gw {
+		dup[k] = v
+	}
+	dup["LEARNING_SERVICE_KEY"] = dup["AUTH_SERVICE_KEY"]
+	if _, err := LoadService(ServiceGateway, env(dup)); err == nil {
+		t.Error("одинаковые ключи двух сервисов должны отклоняться")
+	}
+	dup["LEARNING_SERVICE_KEY"] = key("s")
+	if _, err := LoadService(ServiceGateway, env(dup)); err == nil {
+		t.Error("ключ, совпадающий с JWT_SECRET, должен отклоняться")
+	}
+
+	svc := base()
+	svc["DATABASE_URL"] = "postgres://svc_learning:p@db/x"
+	svc["INTERNAL_AUTH_KEY"] = key("k")
+	c, err = LoadService(ServiceLearning, env(svc))
+	if err != nil {
+		t.Fatalf("learning без CALCULATION_URL должен загружаться: %v", err)
+	}
+	if c.CalculationURL != "" || c.MarketDataURL != MarketDataOff || c.PassPercent != 60 {
+		t.Fatalf("learning получил чужие настройки: %+v", c)
+	}
+	if _, err := LoadService(ServiceProjection, env(svc)); err == nil {
+		t.Error("projection без CALCULATION_URL должен падать")
+	}
+	delete(svc, "INTERNAL_AUTH_KEY")
+	if _, err := LoadService(ServiceLearning, env(svc)); err == nil {
+		t.Error("микросервис без INTERNAL_AUTH_KEY должен падать")
+	}
+	svc["INTERNAL_AUTH_KEY"] = "replace_with_32_bytes_minimum_internal_key"
+	svc["APP_ENV"] = "prod"
+	if _, err := LoadService(ServiceLearning, env(svc)); err == nil {
+		t.Error("ключ-пример в prod должен отклоняться")
+	}
+	if _, err := LoadService("monolith", env(svc)); err == nil {
+		t.Error("неизвестный сервис должен отклоняться")
+	}
+}
